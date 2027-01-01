@@ -1,6 +1,19 @@
 import crypto from "node:crypto";
 import { DEFAULT_TIMEZONE } from "@/lib/prefix-engine";
 
+export const CHARTOVIA_BASE_URL = (
+  process.env.CHARTOVIA_BASE_URL || "https://chartovia.com/"
+).replace(/\/+$/, "");
+
+export function getChartoviaCorsHeaders(): Record<string, string> {
+  return {
+    "Access-Control-Allow-Origin": CHARTOVIA_BASE_URL,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers":
+      "Content-Type, Authorization, x-api-key, x-chartovia-signature",
+  };
+}
+
 export function verifyChartoviaAuth(params: {
   authHeader: string | null;
   apiKeyHeader: string | null;

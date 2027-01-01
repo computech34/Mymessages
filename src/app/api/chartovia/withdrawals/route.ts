@@ -2,7 +2,9 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
+  CHARTOVIA_BASE_URL,
   formatChartoviaWithdrawalMessage,
+  getChartoviaCorsHeaders,
   verifyChartoviaAuth,
 } from "@/lib/chartovia";
 import {
@@ -27,6 +29,13 @@ const CONFIRMED_STATUSES = new Set([
   "SUCCESS",
   "PAID",
 ]);
+
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: getChartoviaCorsHeaders(),
+  });
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -64,11 +73,15 @@ export async function GET(request: NextRequest) {
       }),
     ]);
 
-    return NextResponse.json({
-      currentBalance: latestConfirmed?.newBalance ?? 0,
-      transactions,
-      auditLogs,
-    });
+    return NextResponse.json(
+      {
+        platformUrl: CHARTOVIA_BASE_URL,
+        currentBalance: latestConfirmed?.newBalance ?? 0,
+        transactions,
+        auditLogs,
+      },
+      { headers: getChartoviaCorsHeaders() }
+    );
   } catch (error) {
     console.error("GET /api/chartovia/withdrawals error:", error);
     return NextResponse.json(
@@ -395,7 +408,13 @@ export async function POST(request: NextRequest) {
       };
     });
 
-    return NextResponse.json(result.body, { status: result.status });
+    return NextResponse.json(
+      {
+        platformUrl: CHARTOVIA_BASE_URL,
+        ...result.body,
+      },
+      { status: result.status, headers: getChartoviaCorsHeaders() }
+    );
   } catch (error) {
     console.error("POST /api/chartovia/withdrawals error:", error);
     return NextResponse.json(
