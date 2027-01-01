@@ -388,8 +388,8 @@ export default function SmsWorkspace() {
   const segmentInfo = calculateSmsSegments(draft);
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-[#090a0c] sm:p-4">
-      <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[#121316] text-[#e3e3e3] sm:h-[820px] sm:max-h-[92vh] sm:max-w-[420px] sm:rounded-[2.25rem] sm:border-[6px] sm:border-[#2a2c32] sm:shadow-2xl">
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#121316] sm:min-h-screen sm:items-center sm:justify-center sm:bg-[#090a0c] sm:p-4">
+      <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#121316] text-[#e3e3e3] sm:h-[820px] sm:max-h-[92vh] sm:max-w-[420px] sm:rounded-[2.25rem] sm:border-[6px] sm:border-[#2a2c32] sm:shadow-2xl">
         {/* Google Messages-style Inbox List View */}
         {!selectedContact && (
           <div className="relative flex flex-1 flex-col overflow-hidden bg-[#121316]">
