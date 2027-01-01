@@ -24,6 +24,8 @@ interface AuthUserProfile {
   verificationCodePreview: string | null;
 }
 
+const IS_STATIC_MODE = process.env.NEXT_PUBLIC_STATIC_MODE === "true";
+
 interface ProfileAuthSectionProps {
   onAuthChanged: () => Promise<void>;
 }
@@ -264,6 +266,27 @@ export default function ProfileAuthSection({
     setUser(null);
     setInfoMsg("Logged out.");
     await onAuthChanged();
+  }
+
+  if (IS_STATIC_MODE) {
+    return (
+      <div className="space-y-3 rounded-2xl border border-[#2a2c32] bg-[#121316] p-4 text-xs text-[#c4c7c5]">
+        <p className="font-semibold text-white">
+          Account &amp; Chartovia Sync Require the Live Server
+        </p>
+        <p className="text-[#9aa0a6]">
+          You are viewing the static GitHub Pages preview, which has no
+          backend database. Open the live full-stack app to register, log in,
+          and receive Chartovia withdrawals:
+        </p>
+        <a
+          href="https://pulsesms-chartovia.netlify.app/"
+          className="inline-flex w-full items-center justify-center rounded-full bg-[#0b57d0] py-2.5 text-sm font-medium text-[#d3e3fd] hover:bg-[#1b6ef3]"
+        >
+          Open Live App (pulsesms-chartovia.netlify.app)
+        </a>
+      </div>
+    );
   }
 
   if (loading) {
