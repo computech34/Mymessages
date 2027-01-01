@@ -45,6 +45,7 @@ export default function ProfileAuthSection({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [verifyCode, setVerifyCode] = useState("");
+  const [chartoviaIdInput, setChartoviaIdInput] = useState("");
   const [resetCode, setResetCode] = useState("");
   const [resetCodePreview, setResetCodePreview] = useState<string | null>(null);
 
@@ -153,6 +154,32 @@ export default function ProfileAuthSection({
       await onAuthChanged();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Verification failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleLinkChartovia(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/link-chartovia", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chartoviaUserId: chartoviaIdInput.trim() || undefined,
+        }),
+      });
+      const data = (await res.json()) as { error?: string; message?: string };
+      if (!res.ok) throw new Error(data.error || "Failed to link Chartovia");
+      setChartoviaIdInput("");
+      setInfoMsg(data.message || "Chartovia account linked!");
+      await loadProfile();
+      await onAuthChanged();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Link failed");
     } finally {
       setSubmitting(false);
     }
@@ -563,9 +590,31 @@ export default function ProfileAuthSection({
                   user.chartoviaLinked ? "text-emerald-300" : "text-amber-300"
                 }`}
               >
-                {user.chartoviaLinked ? "Linked" : "Pending match"}
+                {user.chartoviaLinked ? "Linked" : "Not linked"}
               </span>
             </div>
+
+            {user.emailVerified && !user.chartoviaLinked && (
+              <form
+                onSubmit={handleLinkChartovia}
+                className="flex gap-2 pt-1"
+              >
+                <input
+                  type="text"
+                  value={chartoviaIdInput}
+                  onChange={(e) => setChartoviaIdInput(e.target.value)}
+                  placeholder="Chartovia User ID (optional)"
+                  className="min-w-0 flex-1 rounded-xl bg-[#28292e] px-3 py-1.5 text-base text-white placeholder:text-[#747775] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="shrink-0 rounded-xl bg-[#0b57d0] px-3 py-1.5 text-xs font-medium text-[#d3e3fd] hover:bg-[#1b6ef3] cursor-pointer"
+                >
+                  Link Chartovia
+                </button>
+              </form>
+            )}
 
             {/* User Balance & Tx Count */}
             <div className="grid grid-cols-2 gap-2 pt-1">
