@@ -10,6 +10,10 @@ const nextConfig: NextConfig = isGithubPages
         unoptimized: true,
       },
     }
-  : {};
+  : {
+      outputFileTracingIncludes: {
+        "/**": ["./prisma/template.db"],
+      },
+    };
 
 export default nextConfig;
