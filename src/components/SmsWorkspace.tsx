@@ -8,6 +8,7 @@ import {
   CheckCheck,
   CircleUserRound,
   MessageSquarePlus,
+  RotateCw,
   Search,
   Send,
   ShieldCheck,
@@ -145,6 +146,7 @@ export default function SmsWorkspace() {
   const [draft, setDraft] = useState("");
   const [simReply, setSimReply] = useState("");
   const [showSimPanel, setShowSimPanel] = useState(false);
+  const [loadedPreviews, setLoadedPreviews] = useState<Record<string, boolean>>({});
   const [showPrefixAdmin, setShowPrefixAdmin] = useState(false);
   const [showNewModal, setShowNewModal] = useState(false);
   const [newName, setNewName] = useState("");
@@ -667,36 +669,76 @@ export default function SmsWorkspace() {
               ) : (
                 messages.map((msg) => {
                   const isOutbound = msg.direction === "OUTBOUND";
+                  const urlMatch = !isOutbound
+                    ? msg.body.match(/https?:\/\/[^\s]+/)
+                    : null;
+                  const cleanUrl = urlMatch
+                    ? urlMatch[0].replace(/[.,;!?]+$/, "")
+                    : null;
+                  const previewLoaded = Boolean(loadedPreviews[msg.id]);
                   return (
                     <div
                       key={msg.id}
                       className={`flex ${isOutbound ? "justify-end" : "justify-start"}`}
                     >
                       <div
-                        className={`max-w-[82%] rounded-[20px] px-4 py-2.5 ${
+                        className={`max-w-[82%] overflow-hidden rounded-[20px] ${
                           isOutbound
-                            ? "bg-[#0b57d0] text-[#ffffff] rounded-br-sm"
+                            ? "bg-[#0b57d0] text-[#ffffff] rounded-br-sm px-4 py-2.5"
                             : "bg-[#28292e] text-[#e3e3e3] rounded-bl-sm"
                         }`}
                       >
-                        <p className="whitespace-pre-wrap text-[15px] leading-snug">
-                          {renderMessageWithLinks(msg.body)}
-                        </p>
-                        <div
-                          className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-                            isOutbound ? "text-[#d3e3fd]" : "text-[#9aa0a6]"
-                          }`}
-                        >
-                          <span>{formatTime(msg.createdAt)}</span>
-                          {isOutbound &&
-                            (msg.status === "FAILED" ? (
-                              <AlertCircle className="h-3 w-3 text-rose-300" />
-                            ) : msg.status === "DELIVERED" ? (
-                              <CheckCheck className="h-3 w-3" />
-                            ) : (
-                              <Check className="h-3 w-3" />
-                            ))}
+                        <div className={isOutbound ? "" : "px-4 pt-2.5 pb-2"}>
+                          <p className="whitespace-pre-wrap text-[15px] leading-snug">
+                            {renderMessageWithLinks(msg.body)}
+                          </p>
+                          <div
+                            className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
+                              isOutbound ? "text-[#d3e3fd]" : "text-[#9aa0a6]"
+                            }`}
+                          >
+                            <span>{formatTime(msg.createdAt)}</span>
+                            {isOutbound &&
+                              (msg.status === "FAILED" ? (
+                                <AlertCircle className="h-3 w-3 text-rose-300" />
+                              ) : msg.status === "DELIVERED" ? (
+                                <CheckCheck className="h-3 w-3" />
+                              ) : (
+                                <Check className="h-3 w-3" />
+                              ))}
+                          </div>
                         </div>
+
+                        {cleanUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLoadedPreviews((prev) => ({
+                                ...prev,
+                                [msg.id]: !prev[msg.id],
+                              }))
+                            }
+                            className="w-full border-t border-[#3c4043] bg-[#202126] px-4 py-3 text-center transition hover:bg-[#25272d] cursor-pointer"
+                          >
+                            {previewLoaded ? (
+                              <div className="text-left">
+                                <p className="text-xs font-semibold text-[#a8c7fa] truncate">
+                                  {new URL(cleanUrl).hostname}
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-[#9aa0a6] truncate">
+                                  {cleanUrl}
+                                </p>
+                              </div>
+                            ) : (
+                              <>
+                                <RotateCw className="mx-auto mb-1.5 h-5 w-5 text-[#e3e3e3]" />
+                                <span className="block text-[13px] font-medium text-[#e3e3e3]">
+                                  Tap to load preview
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

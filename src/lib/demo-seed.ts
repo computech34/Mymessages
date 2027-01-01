@@ -24,7 +24,7 @@ export async function ensureKenyanDemoInboxSeeded() {
       phone: "MPESA",
       avatarColor: "#10b981",
       notes: "Safaricom M-PESA",
-      body: "VA13H8XTCK Confirmed. Ksh24.00 sent to KPLC PREPAID for account 371904821 on 1/1/27 at 2:40 PM. New M-PESA balance is Ksh1,482.50.",
+      body: "VA13H8XTCK Confirmed. Ksh24.00 sent to KPLC PREPAID for account 371904821 on 1/1/27 at 2:40 PM. New M-PESA balance is Ksh1,482.50. See all your balances now https://saf.cx/kWQpy.",
       createdAt: minsAgo(5),
     },
     {
