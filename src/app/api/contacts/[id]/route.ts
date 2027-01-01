@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/auth";
 
 export async function GET(
   _request: NextRequest,
@@ -7,6 +8,8 @@ export async function GET(
 ) {
   try {
     const { id } = await context.params;
+    const user = await getSessionUser();
+    const ownerUserId = user ? user.id : null;
 
     const contact = await prisma.contact.findUnique({
       where: { id },
@@ -19,6 +22,10 @@ export async function GET(
 
     if (!contact) {
       return NextResponse.json({ error: "Contact not found" }, { status: 404 });
+    }
+
+    if (contact.userId !== ownerUserId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     return NextResponse.json({ contact });
@@ -37,6 +44,17 @@ export async function PATCH(
 ) {
   try {
     const { id } = await context.params;
+    const user = await getSessionUser();
+    const ownerUserId = user ? user.id : null;
+
+    const existing = await prisma.contact.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "Contact not found" }, { status: 404 });
+    }
+    if (existing.userId !== ownerUserId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const body = (await request.json()) as {
       name?: string;
       notes?: string;
@@ -46,7 +64,9 @@ export async function PATCH(
       where: { id },
       data: {
         ...(body.name !== undefined ? { name: body.name.trim() } : {}),
-        ...(body.notes !== undefined ? { notes: body.notes.trim() || null } : {}),
+        ...(body.notes !== undefined
+          ? { notes: body.notes.trim() || null }
+          : {}),
       },
     });
 
@@ -66,6 +86,17 @@ export async function DELETE(
 ) {
   try {
     const { id } = await context.params;
+    const user = await getSessionUser();
+    const ownerUserId = user ? user.id : null;
+
+    const existing = await prisma.contact.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "Contact not found" }, { status: 404 });
+    }
+    if (existing.userId !== ownerUserId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     await prisma.contact.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (error) {

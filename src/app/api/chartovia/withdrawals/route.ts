@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { normalizeEmail } from "@/lib/auth";
 import {
   CHARTOVIA_BASE_URL,
   formatChartoviaWithdrawalMessage,
@@ -46,7 +47,6 @@ export async function GET(request: NextRequest) {
       ""
     ).trim();
 
-    // Allow same-origin Admin Dashboard requests or authenticated API requests
     const isAdminUi = request.nextUrl.searchParams.get("admin") === "1";
 
     if (!isAdminUi && (!expectedKey || providedKey !== expectedKey)) {
@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
         take: 50,
       }),
       prisma.chartoviaTransaction.findFirst({
-        where: { paymentConfirmed: true },
+        where: { paymentConfirmed: true, matchStatus: "MATCHED" },
         orderBy: { createdAt: "desc" },
       }),
     ]);
@@ -100,7 +100,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 1. Authenticate & verify HMAC signature or API key
+  // 1. Authenticate & verify HMAC signature
   const auth = verifyChartoviaAuth({
     authHeader: request.headers.get("authorization"),
     apiKeyHeader: request.headers.get("x-api-key"),
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 2. Parse and validate payload (supports snake_case and camelCase fields)
+  // 2. Parse and validate payload
   let payload: Record<string, unknown>;
   try {
     payload = JSON.parse(rawBody) as Record<string, unknown>;
@@ -141,11 +141,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const eventId = String(payload.event_id ?? payload.eventId ?? "").trim() || null;
+  const eventId =
+    String(payload.event_id ?? payload.eventId ?? "").trim() || null;
   const transactionId = String(
     payload.transaction_id ?? payload.transactionId ?? ""
   ).trim();
-  const username = String(payload.username ?? "").trim();
+  const rawEmail = String(
+    payload.email ?? payload.user_email ?? payload.userEmail ?? ""
+  );
+  const email = rawEmail ? normalizeEmail(rawEmail) : "";
+  const chartoviaUserId =
+    String(
+      payload.chartovia_user_id ?? payload.chartoviaUserId ?? ""
+    ).trim() || null;
+  const username = String(payload.username ?? email ?? "").trim();
   const amount = Number(payload.amount);
   const currency = String(payload.currency ?? "KES")
     .trim()
@@ -212,7 +221,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      // Check event_id conflict
+      // Duplicate event_id check
       if (eventId) {
         const existingEvent = await tx.chartoviaTransaction.findUnique({
           where: { eventId },
@@ -245,7 +254,7 @@ export async function POST(request: NextRequest) {
               externalTransactionId: transactionId,
               eventType: "DUPLICATE_IGNORED",
               statusCode: 200,
-              details: `Duplicate event_id ${eventId} ignored; retained reference ${existingEvent.referenceCode} and balance ${existingEvent.newBalance.toFixed(2)}.`,
+              details: `Duplicate event_id ${eventId} ignored; retained reference ${existingEvent.referenceCode}.`,
             },
           });
           return {
@@ -255,11 +264,11 @@ export async function POST(request: NextRequest) {
               event_id: eventId,
               transaction_id: transactionId,
               reference_code: existingEvent.referenceCode,
-              referenceCode: existingEvent.referenceCode,
+              matched: existingEvent.matchStatus === "MATCHED",
+              match_status: existingEvent.matchStatus,
               payment_confirmed: existingEvent.paymentConfirmed,
               previous_balance: existingEvent.previousBalance,
               new_balance: existingEvent.newBalance,
-              newBalance: existingEvent.newBalance,
               message_id: existingEvent.messageId,
             },
           };
@@ -270,7 +279,6 @@ export async function POST(request: NextRequest) {
         where: { externalTransactionId: transactionId },
       });
 
-      // Duplicate confirmed transaction_id -> 409 if conflicting amount, 200 if idempotent retry
       if (existing && existing.paymentConfirmed) {
         const isConflicting =
           existing.amount !== amount || existing.username !== username;
@@ -280,7 +288,7 @@ export async function POST(request: NextRequest) {
               externalTransactionId: transactionId,
               eventType: "CONFLICT_DUPLICATE",
               statusCode: 409,
-              details: `Conflicting duplicate transaction_id ${transactionId} (existing amount ${existing.amount}, incoming ${amount}).`,
+              details: `Conflicting duplicate transaction_id ${transactionId}.`,
             },
           });
           return {
@@ -298,7 +306,7 @@ export async function POST(request: NextRequest) {
             externalTransactionId: transactionId,
             eventType: "DUPLICATE_IGNORED",
             statusCode: 200,
-            details: `Duplicate confirmed transaction ${transactionId} ignored; retained reference ${existing.referenceCode} and balance ${existing.newBalance.toFixed(2)}.`,
+            details: `Duplicate transaction ${transactionId} ignored; retained reference ${existing.referenceCode}.`,
           },
         });
         return {
@@ -308,22 +316,17 @@ export async function POST(request: NextRequest) {
             event_id: eventId,
             transaction_id: transactionId,
             reference_code: existing.referenceCode,
-            referenceCode: existing.referenceCode,
+            matched: existing.matchStatus === "MATCHED",
+            match_status: existing.matchStatus,
             payment_confirmed: true,
             previous_balance: existing.previousBalance,
             new_balance: existing.newBalance,
-            newBalance: existing.newBalance,
             message_id: existing.messageId,
           },
         };
       }
 
-      const latestConfirmed = await tx.chartoviaTransaction.findFirst({
-        where: { paymentConfirmed: true },
-        orderBy: [{ createdAt: "desc" }],
-      });
-      const currentBalance = latestConfirmed?.newBalance ?? 0;
-
+      // 3. Allocate or retain 10-char reference
       let referenceCode = existing?.referenceCode ?? "";
       if (!referenceCode) {
         for (let attempt = 0; attempt < 25; attempt++) {
@@ -347,31 +350,63 @@ export async function POST(request: NextRequest) {
             calendarDate: nairobiDate,
             referenceType: "CHARTOVIA_WITHDRAWAL",
             amount,
-            recipient: username,
+            recipient: email || username,
           },
         });
       }
 
+      // 4. Match Chartovia account to SMS platform User by normalized email
+      const matchedUser = email
+        ? await tx.user.findUnique({ where: { email } })
+        : null;
+      const isVerifiedMatch = Boolean(matchedUser && matchedUser.emailVerified);
+
+      // Non-confirmed event -> do not credit balance
       if (!isConfirmed) {
+        const currentUserBal = matchedUser
+          ? (
+              await tx.chartoviaTransaction.findFirst({
+                where: {
+                  userId: matchedUser.id,
+                  paymentConfirmed: true,
+                  matchStatus: "MATCHED",
+                },
+                orderBy: { createdAt: "desc" },
+              })
+            )?.newBalance ?? 0
+          : 0;
+
+        const matchStatus = isVerifiedMatch
+          ? "MATCHED"
+          : matchedUser
+          ? "UNVERIFIED_ACCOUNT"
+          : "UNMATCHED";
+
         const saved = existing
           ? await tx.chartoviaTransaction.update({
               where: { id: existing.id },
               data: {
                 eventId: eventId ?? existing.eventId,
+                email: email || existing.email,
+                chartoviaUserId: chartoviaUserId ?? existing.chartoviaUserId,
                 transactionStatus,
                 paymentStatus: paymentStatus || existing.paymentStatus,
                 paymentMethod: paymentMethod ?? existing.paymentMethod,
                 paymentConfirmed: false,
-                previousBalance: currentBalance,
-                newBalance: currentBalance,
+                matchStatus,
+                previousBalance: currentUserBal,
+                newBalance: currentUserBal,
               },
             })
           : await tx.chartoviaTransaction.create({
               data: {
+                userId: isVerifiedMatch ? matchedUser!.id : null,
                 eventId,
                 externalTransactionId: transactionId,
                 externalReference,
                 referenceCode,
+                chartoviaUserId,
+                email: email || null,
                 username,
                 amount,
                 currency,
@@ -379,8 +414,9 @@ export async function POST(request: NextRequest) {
                 paymentStatus: paymentStatus || null,
                 paymentMethod,
                 paymentConfirmed: false,
-                previousBalance: currentBalance,
-                newBalance: currentBalance,
+                matchStatus,
+                previousBalance: currentUserBal,
+                newBalance: currentUserBal,
                 transactionTimestamp: txDate,
               },
             });
@@ -393,7 +429,9 @@ export async function POST(request: NextRequest) {
                 ? "PENDING_IGNORED"
                 : "FAILED_IGNORED",
             statusCode: 202,
-            details: `Non-confirmed status (${transactionStatus}/${paymentStatus || "N/A"}); balance unchanged at ${currentBalance.toFixed(2)}.`,
+            details: `Non-confirmed (${transactionStatus}/${paymentStatus || "N/A"}) for ${
+              email || username
+            }; balance unchanged.`,
           },
         });
 
@@ -404,17 +442,99 @@ export async function POST(request: NextRequest) {
             event_id: eventId,
             transaction_id: transactionId,
             reference_code: saved.referenceCode,
-            referenceCode: saved.referenceCode,
+            matched: isVerifiedMatch,
+            match_status: matchStatus,
             payment_confirmed: false,
-            previous_balance: currentBalance,
-            new_balance: currentBalance,
-            newBalance: currentBalance,
+            previous_balance: currentUserBal,
+            new_balance: currentUserBal,
             message: null,
           },
         };
       }
 
+      // 5. Confirmed payout, but no verified matching SMS user -> store unmatched for deferred reconciliation
+      if (!isVerifiedMatch || !matchedUser) {
+        const matchStatus = matchedUser ? "UNVERIFIED_ACCOUNT" : "UNMATCHED";
+        const saved = existing
+          ? await tx.chartoviaTransaction.update({
+              where: { id: existing.id },
+              data: {
+                userId: null,
+                eventId: eventId ?? existing.eventId,
+                email: email || existing.email,
+                chartoviaUserId: chartoviaUserId ?? existing.chartoviaUserId,
+                transactionStatus,
+                paymentStatus: paymentStatus || "PAID",
+                paymentMethod: paymentMethod ?? existing.paymentMethod,
+                paymentConfirmed: true,
+                matchStatus,
+                previousBalance: 0,
+                newBalance: 0,
+              },
+            })
+          : await tx.chartoviaTransaction.create({
+              data: {
+                userId: null,
+                eventId,
+                externalTransactionId: transactionId,
+                externalReference,
+                referenceCode,
+                chartoviaUserId,
+                email: email || null,
+                username,
+                amount,
+                currency,
+                transactionStatus,
+                paymentStatus: paymentStatus || "PAID",
+                paymentMethod,
+                paymentConfirmed: true,
+                matchStatus,
+                previousBalance: 0,
+                newBalance: 0,
+                transactionTimestamp: txDate,
+              },
+            });
+
+        await tx.transactionAuditLog.create({
+          data: {
+            externalTransactionId: transactionId,
+            eventType: matchStatus,
+            statusCode: 202,
+            details: `Confirmed payout stored as ${matchStatus} for email=${
+              email || "(none)"
+            }; awaiting user registration/verification.`,
+          },
+        });
+
+        return {
+          status: 202,
+          body: {
+            duplicate: false,
+            event_id: eventId,
+            transaction_id: transactionId,
+            reference_code: saved.referenceCode,
+            matched: false,
+            match_status: matchStatus,
+            payment_confirmed: true,
+            previous_balance: 0,
+            new_balance: 0,
+            message: null,
+          },
+        };
+      }
+
+      // 6. Verified matching user -> atomically credit ONLY that user's ledger & MPESA inbox
+      const latestForUser = await tx.chartoviaTransaction.findFirst({
+        where: {
+          userId: matchedUser.id,
+          paymentConfirmed: true,
+          matchStatus: "MATCHED",
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      const currentBalance = latestForUser?.newBalance ?? 0;
       const newBalance = Number((currentBalance + amount).toFixed(2));
+
       const smsBody = formatChartoviaWithdrawalMessage({
         referenceCode,
         amount,
@@ -423,9 +543,12 @@ export async function POST(request: NextRequest) {
       });
 
       const mpesaContact = await tx.contact.upsert({
-        where: { phone: "MPESA" },
+        where: {
+          userId_phone: { userId: matchedUser.id, phone: "MPESA" },
+        },
         update: { updatedAt: txDate },
         create: {
+          userId: matchedUser.id,
           name: "MPESA",
           phone: "MPESA",
           avatarColor: "#10b981",
@@ -450,15 +573,29 @@ export async function POST(request: NextRequest) {
         data: { messageId: message.id },
       });
 
+      await tx.user.update({
+        where: { id: matchedUser.id },
+        data: {
+          chartoviaLinked: true,
+          ...(chartoviaUserId && !matchedUser.chartoviaUserId
+            ? { chartoviaUserId }
+            : {}),
+        },
+      });
+
       const savedTx = existing
         ? await tx.chartoviaTransaction.update({
             where: { id: existing.id },
             data: {
+              userId: matchedUser.id,
               eventId: eventId ?? existing.eventId,
+              email: email || existing.email,
+              chartoviaUserId: chartoviaUserId ?? existing.chartoviaUserId,
               transactionStatus,
               paymentStatus: paymentStatus || "PAID",
               paymentMethod: paymentMethod ?? existing.paymentMethod,
               paymentConfirmed: true,
+              matchStatus: "MATCHED",
               previousBalance: currentBalance,
               newBalance,
               transactionTimestamp: txDate,
@@ -467,10 +604,13 @@ export async function POST(request: NextRequest) {
           })
         : await tx.chartoviaTransaction.create({
             data: {
+              userId: matchedUser.id,
               eventId,
               externalTransactionId: transactionId,
               externalReference,
               referenceCode,
+              chartoviaUserId,
+              email: email || null,
               username,
               amount,
               currency,
@@ -478,6 +618,7 @@ export async function POST(request: NextRequest) {
               paymentStatus: paymentStatus || "PAID",
               paymentMethod,
               paymentConfirmed: true,
+              matchStatus: "MATCHED",
               previousBalance: currentBalance,
               newBalance,
               transactionTimestamp: txDate,
@@ -490,9 +631,9 @@ export async function POST(request: NextRequest) {
           externalTransactionId: transactionId,
           eventType: "CONFIRMED_PAYOUT",
           statusCode: 201,
-          details: `Confirmed Ksh${amount.toFixed(
+          details: `Matched ${email} -> user ${matchedUser.id}; Ksh${amount.toFixed(
             2
-          )} from ${username} (${paymentMethod || "MPESA"}); ref=${referenceCode}; balance ${currentBalance.toFixed(
+          )} ref=${referenceCode}; balance ${currentBalance.toFixed(
             2
           )} -> ${newBalance.toFixed(2)}.`,
         },
@@ -505,12 +646,13 @@ export async function POST(request: NextRequest) {
           event_id: savedTx.eventId,
           transaction_id: savedTx.externalTransactionId,
           reference_code: savedTx.referenceCode,
-          referenceCode: savedTx.referenceCode,
           daily_prefix: dailyPrefix,
+          matched: true,
+          match_status: "MATCHED",
+          user_id: matchedUser.id,
           payment_confirmed: true,
           previous_balance: savedTx.previousBalance,
           new_balance: savedTx.newBalance,
-          newBalance: savedTx.newBalance,
           message,
         },
       };

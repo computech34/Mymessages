@@ -7,15 +7,54 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id                   String                 @id @default(cuid())
+  fullName             String                 @map("full_name")
+  email                String                 @unique
+  passwordHash         String                 @map("password_hash")
+  emailVerified        Boolean                @default(false) @map("email_verified")
+  verificationToken    String?                @map("verification_token")
+  verificationExpires  DateTime?              @map("verification_expires")
+  resetToken           String?                @map("reset_token")
+  resetExpires         DateTime?              @map("reset_expires")
+  chartoviaUserId      String?                @unique @map("chartovia_user_id")
+  chartoviaLinked      Boolean                @default(false) @map("chartovia_linked")
+  role                 String                 @default("USER")
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
+  sessions             AuthSession[]
+  contacts             Contact[]
+  chartoviaTxs         ChartoviaTransaction[]
+
+  @@map("users")
+}
+
+model AuthSession {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
 model Contact {
   id          String    @id @default(cuid())
+  userId      String?   @map("user_id")
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   name        String
-  phone       String    @unique
+  phone       String
   avatarColor String    @default("#6366f1")
   notes       String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   messages    Message[]
+
+  @@unique([userId, phone])
+  @@index([userId, updatedAt])
 }
 
 model Message {
@@ -65,7 +104,7 @@ model ReferenceRecord {
 model PrefixSeriesRule {
   id                    String   @id @default(cuid())
   seriesIdentifier      String   @unique @map("series_identifier")
-  pos1Mode              String   @default("FIXED") @map("pos1_mode") // "FIXED" | "ALPHA_INC" | "NUM_INC"
+  pos1Mode              String   @default("FIXED") @map("pos1_mode")
   pos1Step              Int      @default(0) @map("pos1_step")
   pos1Min               String   @default("A") @map("pos1_min")
   pos1Max               String   @default("Z") @map("pos1_max")
@@ -91,7 +130,7 @@ model PrefixTransitionHistory {
   calendarDate     String   @map("calendar_date")
   previousPrefix   String?  @map("previous_prefix")
   newPrefix        String   @map("new_prefix")
-  action           String   // "OBSERVED_SEED" | "AUTO_PREDICTED" | "APPROVED" | "REJECTED" | "MANUAL_OVERRIDE" | "SERIES_TRANSITION"
+  action           String
   seriesIdentifier String   @map("series_identifier")
   reason           String?
   createdAt        DateTime @default(now()) @map("created_at")
@@ -102,10 +141,14 @@ model PrefixTransitionHistory {
 
 model ChartoviaTransaction {
   id                    String   @id @default(cuid())
+  userId                String?  @map("user_id")
+  user                  User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   eventId               String?  @unique @map("event_id")
   externalTransactionId String   @unique @map("external_transaction_id")
   externalReference     String?  @map("external_reference")
   referenceCode         String   @unique @map("reference_code")
+  chartoviaUserId       String?  @map("chartovia_user_id")
+  email                 String?
   username              String
   amount                Float
   currency              String   @default("KES")
@@ -113,6 +156,7 @@ model ChartoviaTransaction {
   paymentStatus         String?  @map("payment_status")
   paymentMethod         String?  @map("payment_method")
   paymentConfirmed      Boolean  @default(false) @map("payment_confirmed")
+  matchStatus           String   @default("UNMATCHED") @map("match_status") // "MATCHED" | "UNMATCHED" | "UNVERIFIED_ACCOUNT"
   previousBalance       Float    @default(0) @map("previous_balance")
   newBalance            Float    @default(0) @map("new_balance")
   transactionTimestamp  DateTime @map("transaction_timestamp")
@@ -120,7 +164,8 @@ model ChartoviaTransaction {
   createdAt             DateTime @default(now()) @map("created_at")
   updatedAt             DateTime @updatedAt @map("updated_at")
 
-  @@index([paymentConfirmed, createdAt])
+  @@index([userId, paymentConfirmed, createdAt])
+  @@index([email, matchStatus])
   @@map("chartovia_transactions")
 }
 

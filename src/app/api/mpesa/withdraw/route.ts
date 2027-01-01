@@ -80,16 +80,25 @@ export async function POST(request: NextRequest) {
 
     const smsBody = `${record.referenceCode} Confirmed. Ksh${formattedAmount} withdrawn to ${recipientLabel} on ${dateDisplay} at ${timeDisplay}. New M-PESA balance is Ksh${formattedBalance}.`;
 
-    const mpesaContact = await prisma.contact.upsert({
-      where: { phone: "MPESA" },
-      update: { updatedAt: now },
-      create: {
-        name: "MPESA",
-        phone: "MPESA",
-        avatarColor: "#10b981",
-        notes: "Safaricom M-PESA",
-      },
+    let mpesaContact = await prisma.contact.findFirst({
+      where: { userId: null, phone: "MPESA" },
     });
+    if (mpesaContact) {
+      mpesaContact = await prisma.contact.update({
+        where: { id: mpesaContact.id },
+        data: { updatedAt: now },
+      });
+    } else {
+      mpesaContact = await prisma.contact.create({
+        data: {
+          userId: null,
+          name: "MPESA",
+          phone: "MPESA",
+          avatarColor: "#10b981",
+          notes: "Safaricom M-PESA",
+        },
+      });
+    }
 
     const message = await prisma.message.create({
       data: {

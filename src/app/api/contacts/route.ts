@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/auth";
 import { getProviderStatus, normalizePhone } from "@/lib/sms-provider";
 
 const AVATAR_COLORS = [
@@ -16,26 +17,31 @@ const AVATAR_COLORS = [
 export async function GET(request: NextRequest) {
   try {
     const search = request.nextUrl.searchParams.get("q")?.trim() || "";
+    const user = await getSessionUser();
+    const ownerUserId = user ? user.id : null;
 
     const contacts = await prisma.contact.findMany({
-      where: search
-        ? {
-            OR: [
-              { name: { contains: search } },
-              { phone: { contains: search } },
-              {
-                messages: {
-                  some: {
-                    OR: [
-                      { body: { contains: search } },
-                      { providerSid: { contains: search } },
-                    ],
+      where: {
+        userId: ownerUserId,
+        ...(search
+          ? {
+              OR: [
+                { name: { contains: search } },
+                { phone: { contains: search } },
+                {
+                  messages: {
+                    some: {
+                      OR: [
+                        { body: { contains: search } },
+                        { providerSid: { contains: search } },
+                      ],
+                    },
                   },
                 },
-              },
-            ],
-          }
-        : undefined,
+              ],
+            }
+          : {}),
+      },
       include: {
         messages: {
           orderBy: { createdAt: "desc" },
@@ -75,6 +81,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const user = await getSessionUser();
+    const ownerUserId = user ? user.id : null;
+
     const body = (await request.json()) as {
       name?: string;
       phone?: string;
@@ -91,10 +100,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const existing = await prisma.contact.findUnique({ where: { phone } });
+    const existing = await prisma.contact.findFirst({
+      where: { userId: ownerUserId, phone },
+    });
     if (existing) {
       return NextResponse.json(
-        { error: "A contact with this phone number already exists.", contact: existing },
+        {
+          error: "A contact with this phone number already exists.",
+          contact: existing,
+        },
         { status: 409 }
       );
     }
@@ -104,6 +118,7 @@ export async function POST(request: NextRequest) {
 
     const contact = await prisma.contact.create({
       data: {
+        userId: ownerUserId,
         name,
         phone,
         notes: body.notes?.trim() || null,

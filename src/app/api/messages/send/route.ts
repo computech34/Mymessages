@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/auth";
 import { getSmsProvider, normalizePhone } from "@/lib/sms-provider";
 
 export async function POST(request: NextRequest) {
@@ -19,12 +20,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const user = await getSessionUser();
+    const ownerUserId = user ? user.id : null;
+
     let contact = null;
 
     if (payload.contactId) {
       contact = await prisma.contact.findUnique({
         where: { id: payload.contactId },
       });
+      if (contact && contact.userId !== ownerUserId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
     } else if (payload.phone) {
       const normalized = normalizePhone(payload.phone);
       if (!normalized) {
@@ -34,15 +41,19 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      contact = await prisma.contact.upsert({
-        where: { phone: normalized },
-        update: {},
-        create: {
-          name: payload.name?.trim() || normalized,
-          phone: normalized,
-          avatarColor: "#6366f1",
-        },
+      contact = await prisma.contact.findFirst({
+        where: { userId: ownerUserId, phone: normalized },
       });
+      if (!contact) {
+        contact = await prisma.contact.create({
+          data: {
+            userId: ownerUserId,
+            name: payload.name?.trim() || normalized,
+            phone: normalized,
+            avatarColor: "#6366f1",
+          },
+        });
+      }
     }
 
     if (!contact) {

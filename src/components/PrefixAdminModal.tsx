@@ -21,6 +21,8 @@ import {
   type SeriesRuleItem,
   type TransitionHistoryItem,
 } from "@/lib/local-store";
+import ProfileAuthSection from "@/components/ProfileAuthSection";
+import AdminAccountsSection from "@/components/AdminAccountsSection";
 
 interface ChartoviaLedgerItem {
   id: string;
@@ -59,8 +61,8 @@ export default function PrefixAdminModal({
   onWithdrawalCreated,
 }: PrefixAdminModalProps) {
   const [tab, setTab] = useState<
-    "prefixes" | "test" | "webhooks" | "rules" | "history"
-  >("prefixes");
+    "profile" | "accounts" | "prefixes" | "test" | "webhooks" | "rules" | "history"
+  >("profile");
   const [timezone, setTimezone] = useState("Africa/Nairobi");
   const [todayDate, setTodayDate] = useState("");
   const [todayPrefix, setTodayPrefix] = useState<DailyPrefixItem | null>(null);
@@ -298,8 +300,10 @@ export default function PrefixAdminModal({
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-[#2a2c32] bg-[#18191d] px-2 pt-1.5 gap-1">
+        <div className="flex overflow-x-auto border-b border-[#2a2c32] bg-[#18191d] px-2 pt-1.5 gap-1">
           {[
+            { id: "profile", label: "Profile" },
+            { id: "accounts", label: "Accounts" },
             { id: "prefixes", label: "Prefixes" },
             { id: "webhooks", label: "Webhooks" },
             { id: "test", label: "MPESA" },
@@ -311,10 +315,17 @@ export default function PrefixAdminModal({
               type="button"
               onClick={() =>
                 setTab(
-                  t.id as "prefixes" | "webhooks" | "rules" | "history" | "test"
+                  t.id as
+                    | "profile"
+                    | "accounts"
+                    | "prefixes"
+                    | "webhooks"
+                    | "rules"
+                    | "history"
+                    | "test"
                 )
               }
-              className={`flex-1 rounded-t-lg px-2 py-2 text-xs font-medium transition cursor-pointer ${
+              className={`shrink-0 rounded-t-lg px-2.5 py-2 text-xs font-medium transition cursor-pointer ${
                 tab === t.id
                   ? "bg-[#1e1f23] text-[#a8c7fa] border-b-2 border-[#a8c7fa]"
                   : "text-[#9aa0a6] hover:text-white"
@@ -333,7 +344,11 @@ export default function PrefixAdminModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {loading ? (
+          {tab === "profile" ? (
+            <ProfileAuthSection onAuthChanged={onWithdrawalCreated} />
+          ) : tab === "accounts" ? (
+            <AdminAccountsSection />
+          ) : loading ? (
             <p className="py-8 text-center text-sm text-[#9aa0a6]">
               Loading prefix engine...
             </p>

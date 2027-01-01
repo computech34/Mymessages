@@ -59,15 +59,19 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      contact = await prisma.contact.upsert({
-        where: { phone: normalized },
-        update: {},
-        create: {
-          name: senderName || normalized,
-          phone: normalized,
-          avatarColor: "#10b981",
-        },
+      contact = await prisma.contact.findFirst({
+        where: { userId: null, phone: normalized },
       });
+      if (!contact) {
+        contact = await prisma.contact.create({
+          data: {
+            userId: null,
+            name: senderName || normalized,
+            phone: normalized,
+            avatarColor: "#10b981",
+          },
+        });
+      }
     }
 
     if (!contact) {
