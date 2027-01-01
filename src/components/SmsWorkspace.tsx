@@ -428,7 +428,7 @@ export default function SmsWorkspace() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search contacts or numbers..."
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-base text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
             />
           </div>
         </div>
@@ -457,7 +457,7 @@ export default function SmsWorkspace() {
                     <button
                       type="button"
                       onClick={() => setSelectedId(contact.id)}
-                      className={`flex w-full items-start gap-3 px-4 py-3.5 text-left transition cursor-pointer ${
+                      className={`flex min-h-[68px] w-full items-start gap-3 px-4 py-3.5 text-left transition active:bg-slate-100 cursor-pointer ${
                         isSelected
                           ? "bg-indigo-50/80 border-l-4 border-l-indigo-600"
                           : "hover:bg-slate-50 border-l-4 border-l-transparent"
@@ -591,7 +591,7 @@ export default function SmsWorkspace() {
             </header>
 
             {/* Messages Feed */}
-            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-3">
+            <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-2.5">
               {loadingThread ? (
                 <div className="py-12 text-center text-sm text-slate-400">
                   Loading messages...
@@ -602,7 +602,7 @@ export default function SmsWorkspace() {
                     No messages with {selectedContact.name} yet
                   </p>
                   <p className="mt-1 text-xs text-slate-400">
-                    Send an SMS below or use &ldquo;Simulate Reply&rdquo; to test an inbound message.
+                    Send an SMS below or tap &ldquo;Sim&rdquo; to test an inbound reply.
                   </p>
                 </div>
               ) : (
@@ -614,7 +614,7 @@ export default function SmsWorkspace() {
                       className={`flex ${isOutbound ? "justify-end" : "justify-start"}`}
                     >
                       <div
-                        className={`max-w-[72%] rounded-2xl px-4 py-2.5 shadow-xs ${
+                        className={`max-w-[82%] rounded-2xl px-3.5 py-2 shadow-xs ${
                           isOutbound
                             ? "bg-indigo-600 text-white rounded-br-sm"
                             : "bg-white text-slate-800 border border-slate-200 rounded-bl-sm"
@@ -659,20 +659,20 @@ export default function SmsWorkspace() {
 
             {/* Optional Inbound Simulator Drawer */}
             {showSimPanel && (
-              <div className="border-t border-amber-200 bg-amber-50/90 px-6 py-3">
+              <div className="border-t border-amber-200 bg-amber-50/90 px-3.5 py-2.5">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-semibold text-amber-900">
-                    Inbound SMS Simulator — Reply as {selectedContact.name}
+                    Simulate reply as {selectedContact.name}
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowSimPanel(false)}
-                    className="text-amber-700 hover:text-amber-900 cursor-pointer"
+                    className="p-1 text-amber-700 hover:text-amber-900 cursor-pointer"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
-                <div className="flex flex-wrap gap-1.5 mb-2.5">
+                <div className="flex flex-wrap gap-1.5 mb-2">
                   {QUICK_SIM_REPLIES.map((preset) => (
                     <button
                       key={preset}
@@ -696,16 +696,16 @@ export default function SmsWorkspace() {
                         handleSimulateInbound(simReply);
                       }
                     }}
-                    placeholder={`Type a simulated reply from ${selectedContact.phone}...`}
-                    className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm text-slate-800 focus:border-amber-500 focus:outline-none"
+                    placeholder="Type simulated reply..."
+                    className="min-w-0 flex-1 rounded-xl border border-amber-300 bg-white px-3 py-2 text-base text-slate-800 focus:border-amber-500 focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={simulating || !simReply.trim()}
                     onClick={() => handleSimulateInbound(simReply)}
-                    className="rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                    className="shrink-0 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
                   >
-                    {simulating ? "Receiving..." : "Receive SMS"}
+                    {simulating ? "..." : "Receive"}
                   </button>
                 </div>
               </div>
@@ -714,38 +714,35 @@ export default function SmsWorkspace() {
             {/* Outbound Message Composer */}
             <form
               onSubmit={handleSendMessage}
-              className="border-t border-slate-200 bg-white px-6 py-3.5"
+              className="border-t border-slate-200 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
             >
-              <div className="flex items-end gap-3">
-                <div className="flex-1">
-                  <textarea
-                    rows={2}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        handleSendMessage();
-                      }
-                    }}
-                    placeholder={`Message ${selectedContact.name} (${selectedContact.phone})...`}
-                    className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-                  />
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Press Enter to send · Shift+Enter for new line</span>
-                    <span>
-                      {segmentInfo.chars} chars · {segmentInfo.segments}{" "}
-                      {segmentInfo.segments === 1 ? "SMS segment" : "SMS segments"}
-                    </span>
-                  </div>
+              {draft.length > 0 && (
+                <div className="mb-1 flex justify-end px-1 text-[10px] text-slate-400">
+                  {segmentInfo.chars} chars · {segmentInfo.segments}{" "}
+                  {segmentInfo.segments === 1 ? "segment" : "segments"}
                 </div>
+              )}
+              <div className="flex items-end gap-2">
+                <textarea
+                  rows={1}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendMessage();
+                    }
+                  }}
+                  placeholder={`Text ${selectedContact.name}...`}
+                  className="min-h-[42px] max-h-28 flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
                 <button
                   type="submit"
                   disabled={sending || !draft.trim()}
-                  className="mb-5 inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                  aria-label="Send SMS"
+                  className="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm transition hover:bg-indigo-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                 >
                   <Send className="h-4 w-4" />
-                  {sending ? "Sending..." : "Send"}
                 </button>
               </div>
             </form>
@@ -778,8 +775,8 @@ export default function SmsWorkspace() {
 
       {/* New Contact / Conversation Modal */}
       {showNewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
                 New SMS Contact
@@ -787,13 +784,13 @@ export default function SmsWorkspace() {
               <button
                 type="button"
                 onClick={() => setShowNewModal(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateContact} className="mt-4 space-y-4">
+            <form onSubmit={handleCreateContact} className="mt-4 space-y-3.5">
               <div>
                 <label className="block text-xs font-medium text-slate-700">
                   Name
@@ -804,7 +801,7 @@ export default function SmsWorkspace() {
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g. Samira Patel"
-                  className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base focus:border-indigo-500 focus:outline-none"
                 />
               </div>
               <div>
@@ -817,7 +814,7 @@ export default function SmsWorkspace() {
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="e.g. +15550104004"
-                  className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base focus:border-indigo-500 focus:outline-none"
                 />
               </div>
               <div>
@@ -829,7 +826,7 @@ export default function SmsWorkspace() {
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
                   placeholder="Customer, VIP, beta tester..."
-                  className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base focus:border-indigo-500 focus:outline-none"
                 />
               </div>
 
@@ -837,13 +834,13 @@ export default function SmsWorkspace() {
                 <button
                   type="button"
                   onClick={() => setShowNewModal(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="min-h-[44px] rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer"
+                  className="min-h-[44px] rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer"
                 >
                   Create &amp; Message
                 </button>
