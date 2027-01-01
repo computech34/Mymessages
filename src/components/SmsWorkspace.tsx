@@ -394,7 +394,7 @@ export default function SmsWorkspace() {
         {!selectedContact && (
           <div className="relative flex flex-1 flex-col overflow-hidden bg-[#121316]">
             {/* Top App Bar */}
-            <header className="flex items-center justify-between px-5 pt-4 pb-3">
+            <header className="flex items-center justify-between px-4 pt-[max(0.375rem,env(safe-area-inset-top))] pb-2">
               {searchOpen ? (
                 <div className="flex flex-1 items-center gap-2 rounded-full bg-[#1e1f23] px-3.5 py-2">
                   <Search className="h-4 w-4 shrink-0 text-[#9aa0a6]" />
@@ -444,7 +444,7 @@ export default function SmsWorkspace() {
             </header>
 
             {/* Rounded-top Material You Conversation Card */}
-            <div className="flex-1 overflow-y-auto rounded-t-[28px] bg-[#1e1f23] pt-2 pb-24">
+            <div className="flex-1 overflow-y-auto rounded-t-[24px] bg-[#1e1f23] pt-1 pb-24">
               {loadingContacts ? (
                 <div className="p-8 text-center text-sm text-[#9aa0a6]">
                   Loading conversations...
