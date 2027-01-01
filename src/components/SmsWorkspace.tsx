@@ -2,20 +2,18 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
   CheckCheck,
-  AlertCircle,
+  CircleUserRound,
   MessageSquarePlus,
   Search,
   Send,
-  Smartphone,
   Sparkles,
   Trash2,
-  UserPlus,
+  User,
   X,
-  Radio,
-  ArrowDownLeft,
 } from "lucide-react";
 import {
   localAddMessage,
@@ -64,25 +62,37 @@ const QUICK_SIM_REPLIES = [
   "Confirmed ✅",
 ];
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
 function formatTime(iso: string): string {
-  const date = new Date(iso);
-  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
 }
 
-function formatRelative(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
+function formatListTimestamp(iso: string): string {
+  const date = new Date(iso);
+  const now = new Date();
+  const isToday =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+
+  if (isToday) {
+    return date.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+  }
+
+  const diffDays = Math.floor(
+    (now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24)
+  );
+  if (diffDays < 7) {
+    return date.toLocaleDateString([], { weekday: "short" });
+  }
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
 function calculateSmsSegments(text: string): { chars: number; segments: number } {
@@ -101,6 +111,7 @@ export default function SmsWorkspace() {
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<SmsMessage[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [draft, setDraft] = useState("");
   const [simReply, setSimReply] = useState("");
@@ -152,7 +163,7 @@ export default function SmsWorkspace() {
       setProvider(data.provider);
       setSelectedId((prev) => {
         if (prev && data.contacts.some((c) => c.id === prev)) return prev;
-        return data.contacts[0]?.id ?? null;
+        return null;
       });
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "Error loading inbox");
@@ -377,167 +388,185 @@ export default function SmsWorkspace() {
   const segmentInfo = calculateSmsSegments(draft);
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-slate-200/80 sm:p-4">
-      <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-white sm:h-[820px] sm:max-h-[92vh] sm:max-w-[420px] sm:rounded-[2.25rem] sm:border-[6px] sm:border-slate-900 sm:shadow-2xl">
-        {/* Phone Inbox List View */}
+    <div className="flex min-h-screen w-full items-center justify-center bg-[#090a0c] sm:p-4">
+      <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[#121316] text-[#e3e3e3] sm:h-[820px] sm:max-h-[92vh] sm:max-w-[420px] sm:rounded-[2.25rem] sm:border-[6px] sm:border-[#2a2c32] sm:shadow-2xl">
+        {/* Google Messages-style Inbox List View */}
         {!selectedContact && (
-          <aside className="flex flex-1 flex-col overflow-hidden bg-white">
-        {/* Brand & Provider Status */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-              <Smartphone className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-sm font-semibold tracking-tight text-slate-900">
-                PulseSMS
-              </h1>
-              <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                <span
-                  className={`inline-block h-2 w-2 rounded-full ${
-                    provider.activeProvider === "twilio"
-                      ? "bg-emerald-500"
-                      : "bg-amber-500"
-                  }`}
-                />
-                <span>
-                  {provider.activeProvider === "twilio"
-                    ? "Twilio Live"
-                    : "Local Simulator"}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowNewModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-indigo-700 cursor-pointer"
-          >
-            <MessageSquarePlus className="h-3.5 w-3.5" />
-            New
-          </button>
-        </div>
-
-        {/* Search Input */}
-        <div className="border-b border-slate-100 p-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search contacts or numbers..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-base text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-            />
-          </div>
-        </div>
-
-        {/* Thread List */}
-        <div className="flex-1 overflow-y-auto">
-          {loadingContacts ? (
-            <div className="p-6 text-center text-sm text-slate-400">
-              Loading conversations...
-            </div>
-          ) : contacts.length === 0 ? (
-            <div className="p-8 text-center">
-              <p className="text-sm font-medium text-slate-600">
-                No conversations yet
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Add a contact to start sending simulated or live SMS.
-              </p>
-            </div>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {contacts.map((contact) => {
-                const isSelected = contact.id === selectedId;
-                return (
-                  <li key={contact.id}>
+          <div className="relative flex flex-1 flex-col overflow-hidden bg-[#121316]">
+            {/* Top App Bar */}
+            <header className="flex items-center justify-between px-5 pt-4 pb-3">
+              {searchOpen ? (
+                <div className="flex flex-1 items-center gap-2 rounded-full bg-[#1e1f23] px-3.5 py-2">
+                  <Search className="h-4 w-4 shrink-0 text-[#9aa0a6]" />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search messages or contacts..."
+                    className="min-w-0 flex-1 bg-transparent text-base text-[#e3e3e3] placeholder:text-[#9aa0a6] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setSearchOpen(false);
+                    }}
+                    aria-label="Close search"
+                    className="rounded-full p-1 text-[#9aa0a6] hover:bg-[#2c2e34] hover:text-white cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <h1 className="text-[22px] font-normal tracking-tight text-[#e3e3e3]">
+                    Messages
+                  </h1>
+                  <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => setSelectedId(contact.id)}
-                      className={`flex min-h-[68px] w-full items-start gap-3 px-4 py-3.5 text-left transition active:bg-slate-100 cursor-pointer ${
-                        isSelected
-                          ? "bg-indigo-50/80 border-l-4 border-l-indigo-600"
-                          : "hover:bg-slate-50 border-l-4 border-l-transparent"
-                      }`}
+                      onClick={() => setSearchOpen(true)}
+                      aria-label="Search"
+                      className="rounded-full p-2.5 text-[#e3e3e3] transition hover:bg-[#1e1f23] cursor-pointer"
                     >
-                      <div
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white shadow-xs"
-                        style={{ backgroundColor: contact.avatarColor }}
-                      >
-                        {getInitials(contact.name)}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="truncate text-sm font-semibold text-slate-900">
-                            {contact.name}
-                          </span>
-                          {contact.lastMessage && (
-                            <span className="shrink-0 text-[11px] text-slate-400">
-                              {formatRelative(contact.lastMessage.createdAt)}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-slate-400">{contact.phone}</p>
-                        <p className="mt-1 truncate text-xs text-slate-600">
-                          {contact.lastMessage ? (
-                            <>
-                              {contact.lastMessage.direction === "OUTBOUND" && (
-                                <span className="text-slate-400">You: </span>
-                              )}
-                              {contact.lastMessage.body}
-                            </>
-                          ) : (
-                            <span className="italic text-slate-400">
-                              No messages yet
-                            </span>
-                          )}
-                        </p>
-                      </div>
+                      <Search className="h-5 w-5" />
                     </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                    <div
+                      title={`Active: ${provider.fromNumber}`}
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-[#a8c7fa]"
+                    >
+                      <CircleUserRound className="h-7 w-7 stroke-[1.75]" />
+                    </div>
+                  </div>
+                </>
+              )}
+            </header>
 
-        {/* Footer Info */}
-        <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-[11px] text-slate-500 flex items-center justify-between">
-          <span className="truncate">From: {provider.fromNumber}</span>
-          <span className="inline-flex items-center gap-1 font-medium text-slate-600">
-            <Radio className="h-3 w-3 text-indigo-500" />
-            Ready
-          </span>
-        </div>
-      </aside>
-        )}
+            {/* Rounded-top Material You Conversation Card */}
+            <div className="flex-1 overflow-y-auto rounded-t-[28px] bg-[#1e1f23] pt-2 pb-24">
+              {loadingContacts ? (
+                <div className="p-8 text-center text-sm text-[#9aa0a6]">
+                  Loading conversations...
+                </div>
+              ) : contacts.length === 0 ? (
+                <div className="px-6 py-16 text-center">
+                  <p className="text-base font-medium text-[#e3e3e3]">
+                    No conversations yet
+                  </p>
+                  <p className="mt-1.5 text-sm text-[#9aa0a6]">
+                    Tap the blue chat button below to start messaging.
+                  </p>
+                </div>
+              ) : (
+                <ul>
+                  {contacts.map((contact) => {
+                    const isUnread = contact.lastMessage?.direction === "INBOUND";
+                    return (
+                      <li key={contact.id}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(contact.id)}
+                          className="flex min-h-[76px] w-full items-center gap-4 px-5 py-3 text-left transition active:bg-[#2a2c32] hover:bg-[#25272c] cursor-pointer"
+                        >
+                          {/* Avatar */}
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#3c4043] text-[#c4c7c5]">
+                            <User className="h-6 w-6 fill-[#c4c7c5]/20" />
+                          </div>
 
-        {/* Phone Chat View */}
-        {selectedContact && (
-          <main className="flex flex-1 flex-col overflow-hidden bg-slate-50">
-        {errorBanner && (
-          <div className="flex items-center justify-between bg-rose-50 px-4 py-2 text-xs text-rose-700 border-b border-rose-200">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{errorBanner}</span>
+                          {/* Contact Name + Preview */}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span
+                                className={`truncate text-[16px] ${
+                                  isUnread
+                                    ? "font-semibold text-white"
+                                    : "font-normal text-[#e3e3e3]"
+                                }`}
+                              >
+                                {contact.name}
+                              </span>
+                              {contact.lastMessage && (
+                                <span
+                                  className={`shrink-0 text-[12px] ${
+                                    isUnread
+                                      ? "font-medium text-[#e3e3e3]"
+                                      : "text-[#9aa0a6]"
+                                  }`}
+                                >
+                                  {formatListTimestamp(
+                                    contact.lastMessage.createdAt
+                                  )}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="mt-0.5 flex items-center justify-between gap-2">
+                              <p
+                                className={`truncate text-[14px] ${
+                                  isUnread
+                                    ? "font-medium text-[#e3e3e3]"
+                                    : "text-[#9aa0a6]"
+                                }`}
+                              >
+                                {contact.lastMessage ? (
+                                  <>
+                                    {contact.lastMessage.direction ===
+                                      "OUTBOUND" && "You: "}
+                                    {contact.lastMessage.body}
+                                  </>
+                                ) : (
+                                  "Start a conversation"
+                                )}
+                              </p>
+                              {isUnread && (
+                                <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#a8c7fa] px-1.5 text-[11px] font-semibold text-[#062e6f]">
+                                  1
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
+
+            {/* Floating Action Button (Start Chat) */}
             <button
               type="button"
-              onClick={() => setErrorBanner(null)}
-              className="rounded p-0.5 hover:bg-rose-100 cursor-pointer"
+              onClick={() => setShowNewModal(true)}
+              aria-label="Start new chat"
+              className="absolute right-5 bottom-[max(1.5rem,env(safe-area-inset-bottom))] flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0b57d0] text-[#d3e3fd] shadow-lg transition hover:bg-[#1b6ef3] active:scale-95 cursor-pointer"
             >
-              <X className="h-3.5 w-3.5" />
+              <MessageSquarePlus className="h-6 w-6" />
             </button>
           </div>
         )}
 
-        {selectedContact ? (
-          <>
-            {/* Conversation Header */}
-            <header className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3">
+        {/* Google Messages-style Dark Chat View */}
+        {selectedContact && (
+          <main className="flex flex-1 flex-col overflow-hidden bg-[#121316]">
+            {errorBanner && (
+              <div className="flex items-center justify-between border-b border-rose-900/50 bg-rose-950/60 px-4 py-2 text-xs text-rose-200">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{errorBanner}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setErrorBanner(null)}
+                  className="rounded p-0.5 hover:bg-rose-900/60 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Chat Top Bar */}
+            <header className="flex items-center justify-between gap-2 bg-[#1e1f23] px-2.5 py-3">
               <div className="flex min-w-0 items-center gap-2">
                 <button
                   type="button"
@@ -546,34 +575,31 @@ export default function SmsWorkspace() {
                     setShowSimPanel(false);
                   }}
                   aria-label="Back to messages"
-                  className="rounded-lg p-1.5 text-slate-600 transition hover:bg-slate-100 cursor-pointer"
+                  className="rounded-full p-2 text-[#e3e3e3] transition hover:bg-[#2a2c32] cursor-pointer"
                 >
                   <ArrowLeft className="h-5 w-5" />
                 </button>
-                <div
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
-                  style={{ backgroundColor: selectedContact.avatarColor }}
-                >
-                  {getInitials(selectedContact.name)}
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3c4043] text-[#c4c7c5]">
+                  <User className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="truncate text-sm font-semibold text-slate-900">
+                  <h2 className="truncate text-[16px] font-medium text-[#e3e3e3]">
                     {selectedContact.name}
                   </h2>
-                  <p className="truncate text-[11px] text-slate-500">
+                  <p className="truncate text-[12px] text-[#9aa0a6]">
                     {selectedContact.phone}
                   </p>
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setShowSimPanel((v) => !v)}
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                     showSimPanel
-                      ? "border-amber-300 bg-amber-50 text-amber-800"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      ? "bg-[#a8c7fa] text-[#062e6f]"
+                      : "bg-[#2a2c32] text-[#e3e3e3] hover:bg-[#34373e]"
                   }`}
                 >
                   <Sparkles className="h-3.5 w-3.5" />
@@ -583,7 +609,7 @@ export default function SmsWorkspace() {
                   type="button"
                   onClick={() => handleDeleteContact(selectedContact.id)}
                   title="Delete conversation"
-                  className="rounded-lg border border-slate-200 p-1.5 text-slate-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                  className="rounded-full p-2 text-[#9aa0a6] transition hover:bg-[#2a2c32] hover:text-rose-400 cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -593,16 +619,16 @@ export default function SmsWorkspace() {
             {/* Messages Feed */}
             <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-2.5">
               {loadingThread ? (
-                <div className="py-12 text-center text-sm text-slate-400">
+                <div className="py-12 text-center text-sm text-[#9aa0a6]">
                   Loading messages...
                 </div>
               ) : messages.length === 0 ? (
                 <div className="py-16 text-center">
-                  <p className="text-sm font-medium text-slate-500">
+                  <p className="text-sm font-medium text-[#e3e3e3]">
                     No messages with {selectedContact.name} yet
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Send an SMS below or tap &ldquo;Sim&rdquo; to test an inbound reply.
+                  <p className="mt-1 text-xs text-[#9aa0a6]">
+                    Send an SMS below or tap &ldquo;Sim&rdquo; to simulate a reply.
                   </p>
                 </div>
               ) : (
@@ -614,40 +640,29 @@ export default function SmsWorkspace() {
                       className={`flex ${isOutbound ? "justify-end" : "justify-start"}`}
                     >
                       <div
-                        className={`max-w-[82%] rounded-2xl px-3.5 py-2 shadow-xs ${
+                        className={`max-w-[82%] rounded-[20px] px-4 py-2.5 ${
                           isOutbound
-                            ? "bg-indigo-600 text-white rounded-br-sm"
-                            : "bg-white text-slate-800 border border-slate-200 rounded-bl-sm"
+                            ? "bg-[#0b57d0] text-[#ffffff] rounded-br-sm"
+                            : "bg-[#28292e] text-[#e3e3e3] rounded-bl-sm"
                         }`}
                       >
-                        <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                        <p className="whitespace-pre-wrap text-[15px] leading-snug">
                           {msg.body}
                         </p>
                         <div
-                          className={`mt-1.5 flex items-center justify-end gap-1.5 text-[10px] ${
-                            isOutbound ? "text-indigo-100" : "text-slate-400"
+                          className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
+                            isOutbound ? "text-[#d3e3fd]" : "text-[#9aa0a6]"
                           }`}
                         >
                           <span>{formatTime(msg.createdAt)}</span>
-                          {isOutbound ? (
-                            msg.status === "FAILED" ? (
-                              <span className="inline-flex items-center gap-0.5 text-rose-200">
-                                <AlertCircle className="h-3 w-3" /> Failed
-                              </span>
+                          {isOutbound &&
+                            (msg.status === "FAILED" ? (
+                              <AlertCircle className="h-3 w-3 text-rose-300" />
                             ) : msg.status === "DELIVERED" ? (
-                              <span className="inline-flex items-center gap-0.5">
-                                <CheckCheck className="h-3 w-3" /> Delivered
-                              </span>
+                              <CheckCheck className="h-3 w-3" />
                             ) : (
-                              <span className="inline-flex items-center gap-0.5">
-                                <Check className="h-3 w-3" /> Sent
-                              </span>
-                            )
-                          ) : (
-                            <span className="inline-flex items-center gap-0.5">
-                              <ArrowDownLeft className="h-3 w-3" /> Received
-                            </span>
-                          )}
+                              <Check className="h-3 w-3" />
+                            ))}
                         </div>
                       </div>
                     </div>
@@ -657,29 +672,29 @@ export default function SmsWorkspace() {
               <div ref={threadEndRef} />
             </div>
 
-            {/* Optional Inbound Simulator Drawer */}
+            {/* Simulator Reply Drawer */}
             {showSimPanel && (
-              <div className="border-t border-amber-200 bg-amber-50/90 px-3.5 py-2.5">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-amber-900">
-                    Simulate reply as {selectedContact.name}
+              <div className="border-t border-[#2a2c32] bg-[#1e1f23] px-3.5 py-2.5">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-medium text-[#a8c7fa]">
+                    Simulate reply from {selectedContact.name}
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowSimPanel(false)}
-                    className="p-1 text-amber-700 hover:text-amber-900 cursor-pointer"
+                    className="p-1 text-[#9aa0a6] hover:text-white cursor-pointer"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
-                <div className="flex flex-wrap gap-1.5 mb-2">
+                <div className="mb-2 flex flex-wrap gap-1.5">
                   {QUICK_SIM_REPLIES.map((preset) => (
                     <button
                       key={preset}
                       type="button"
                       disabled={simulating}
                       onClick={() => handleSimulateInbound(preset)}
-                      className="rounded-full border border-amber-300 bg-white px-2.5 py-1 text-xs text-amber-900 transition hover:bg-amber-100 cursor-pointer disabled:opacity-50"
+                      className="rounded-full border border-[#3c4043] bg-[#28292e] px-2.5 py-1 text-xs text-[#e3e3e3] transition hover:bg-[#34373e] cursor-pointer disabled:opacity-50"
                     >
                       {preset}
                     </button>
@@ -697,13 +712,13 @@ export default function SmsWorkspace() {
                       }
                     }}
                     placeholder="Type simulated reply..."
-                    className="min-w-0 flex-1 rounded-xl border border-amber-300 bg-white px-3 py-2 text-base text-slate-800 focus:border-amber-500 focus:outline-none"
+                    className="min-w-0 flex-1 rounded-full bg-[#28292e] px-4 py-2 text-base text-[#e3e3e3] placeholder:text-[#9aa0a6] focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={simulating || !simReply.trim()}
                     onClick={() => handleSimulateInbound(simReply)}
-                    className="shrink-0 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                    className="shrink-0 rounded-full bg-[#a8c7fa] px-4 py-2 text-xs font-semibold text-[#062e6f] transition hover:bg-[#d3e3fd] disabled:opacity-40 cursor-pointer"
                   >
                     {simulating ? "..." : "Receive"}
                   </button>
@@ -711,15 +726,14 @@ export default function SmsWorkspace() {
               </div>
             )}
 
-            {/* Outbound Message Composer */}
+            {/* Native Google Messages-style Bottom Composer */}
             <form
               onSubmit={handleSendMessage}
-              className="border-t border-slate-200 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+              className="bg-[#121316] px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
             >
               {draft.length > 0 && (
-                <div className="mb-1 flex justify-end px-1 text-[10px] text-slate-400">
-                  {segmentInfo.chars} chars · {segmentInfo.segments}{" "}
-                  {segmentInfo.segments === 1 ? "segment" : "segments"}
+                <div className="mb-1 flex justify-end px-2 text-[10px] text-[#9aa0a6]">
+                  {segmentInfo.chars} · {segmentInfo.segments} SMS
                 </div>
               )}
               <div className="flex items-end gap-2">
@@ -733,58 +747,35 @@ export default function SmsWorkspace() {
                       handleSendMessage();
                     }
                   }}
-                  placeholder={`Text ${selectedContact.name}...`}
-                  className="min-h-[42px] max-h-28 flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  placeholder="Text message"
+                  className="min-h-[44px] max-h-28 flex-1 resize-none rounded-3xl bg-[#1e1f23] px-4 py-2.5 text-base text-[#e3e3e3] placeholder:text-[#9aa0a6] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={sending || !draft.trim()}
                   aria-label="Send SMS"
-                  className="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm transition hover:bg-indigo-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full bg-[#0b57d0] text-[#d3e3fd] transition hover:bg-[#1b6ef3] active:scale-95 disabled:cursor-not-allowed disabled:bg-[#28292e] disabled:text-[#5f6368] cursor-pointer"
                 >
                   <Send className="h-4 w-4" />
                 </button>
               </div>
             </form>
-          </>
-        ) : (
-          <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600">
-              <Smartphone className="h-7 w-7" />
-            </div>
-            <h2 className="mt-4 text-base font-semibold text-slate-900">
-              Select a conversation
-            </h2>
-            <p className="mt-1 max-w-sm text-sm text-slate-500">
-              Choose a contact on the left or start a new SMS thread to send and
-              simulate two-way text messages.
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowNewModal(true)}
-              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 cursor-pointer"
-            >
-              <UserPlus className="h-4 w-4" />
-              New Contact
-            </button>
-          </div>
-        )}
-      </main>
+          </main>
         )}
       </div>
 
-      {/* New Contact / Conversation Modal */}
+      {/* New Contact Bottom-Sheet Modal */}
       {showNewModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#1e1f23] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#e3e3e3] shadow-2xl border border-[#2a2c32]">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-900">
-                New SMS Contact
+              <h3 className="text-base font-medium text-white">
+                New conversation
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNewModal(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+                className="rounded-full p-1.5 text-[#9aa0a6] hover:bg-[#2a2c32] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -792,7 +783,7 @@ export default function SmsWorkspace() {
 
             <form onSubmit={handleCreateContact} className="mt-4 space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-[#9aa0a6]">
                   Name
                 </label>
                 <input
@@ -800,13 +791,13 @@ export default function SmsWorkspace() {
                   required
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g. Samira Patel"
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base focus:border-indigo-500 focus:outline-none"
+                  placeholder="e.g. MPESA or Samira Patel"
+                  className="mt-1 w-full rounded-xl bg-[#28292e] px-3.5 py-2.5 text-base text-[#e3e3e3] placeholder:text-[#747775] focus:outline-none focus:ring-2 focus:ring-[#a8c7fa]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Phone Number (E.164 or 10-digit)
+                <label className="block text-xs font-medium text-[#9aa0a6]">
+                  Phone number
                 </label>
                 <input
                   type="tel"
@@ -814,11 +805,11 @@ export default function SmsWorkspace() {
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="e.g. +15550104004"
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-xl bg-[#28292e] px-3.5 py-2.5 text-base text-[#e3e3e3] placeholder:text-[#747775] focus:outline-none focus:ring-2 focus:ring-[#a8c7fa]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-[#9aa0a6]">
                   Notes (optional)
                 </label>
                 <input
@@ -826,7 +817,7 @@ export default function SmsWorkspace() {
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
                   placeholder="Customer, VIP, beta tester..."
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base focus:border-indigo-500 focus:outline-none"
+                  className="mt-1 w-full rounded-xl bg-[#28292e] px-3.5 py-2.5 text-base text-[#e3e3e3] placeholder:text-[#747775] focus:outline-none focus:ring-2 focus:ring-[#a8c7fa]"
                 />
               </div>
 
@@ -834,15 +825,15 @@ export default function SmsWorkspace() {
                 <button
                   type="button"
                   onClick={() => setShowNewModal(false)}
-                  className="min-h-[44px] rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="min-h-[44px] rounded-full px-4 py-2 text-sm font-medium text-[#a8c7fa] hover:bg-[#2a2c32] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 cursor-pointer"
+                  className="min-h-[44px] rounded-full bg-[#0b57d0] px-5 py-2 text-sm font-medium text-[#d3e3fd] hover:bg-[#1b6ef3] cursor-pointer"
                 >
-                  Create &amp; Message
+                  Start chat
                 </button>
               </div>
             </form>
