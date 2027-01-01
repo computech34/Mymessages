@@ -97,6 +97,33 @@ function formatListTimestamp(iso: string): string {
   return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
+function isNonReplyableSender(contact: ContactSummary): boolean {
+  const nameUpper = contact.name.trim().toUpperCase();
+  if (nameUpper === "MPESA") return true;
+  // Alphanumeric sender IDs (no 7+ digit phone number) cannot accept SMS replies
+  return !/^\+?\d{7,}$/.test(contact.phone.trim());
+}
+
+function renderMessageWithLinks(body: string) {
+  const urlRegex = /(https?:\/\/[^\s]+)/g;
+  const parts = body.split(urlRegex);
+  return parts.map((part, idx) =>
+    /^https?:\/\//.test(part) ? (
+      <a
+        key={idx}
+        href={part.replace(/[.,;!?]+$/, "")}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline text-[#e3e3e3] hover:text-[#a8c7fa]"
+      >
+        {part}
+      </a>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 function calculateSmsSegments(text: string): { chars: number; segments: number } {
   const chars = text.length;
   if (chars === 0) return { chars: 0, segments: 0 };
@@ -653,7 +680,7 @@ export default function SmsWorkspace() {
                         }`}
                       >
                         <p className="whitespace-pre-wrap text-[15px] leading-snug">
-                          {msg.body}
+                          {renderMessageWithLinks(msg.body)}
                         </p>
                         <div
                           className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
@@ -675,6 +702,12 @@ export default function SmsWorkspace() {
                   );
                 })
               )}
+              {messages.length > 0 &&
+                isNonReplyableSender(selectedContact) && (
+                  <div className="px-1 pt-0.5 text-[11px] text-[#7cacf8]">
+                    • Safaricom
+                  </div>
+                )}
               <div ref={threadEndRef} />
             </div>
 
@@ -732,40 +765,55 @@ export default function SmsWorkspace() {
               </div>
             )}
 
-            {/* Native Google Messages-style Bottom Composer */}
-            <form
-              onSubmit={handleSendMessage}
-              className="bg-[#121316] px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
-            >
-              {draft.length > 0 && (
-                <div className="mb-1 flex justify-end px-2 text-[10px] text-[#9aa0a6]">
-                  {segmentInfo.chars} · {segmentInfo.segments} SMS
+            {/* Bottom Area: Non-Replyable Sender Card OR SMS Composer */}
+            {isNonReplyableSender(selectedContact) ? (
+              <div className="bg-[#121316] px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                <div className="rounded-[24px] bg-[#1e1f23] px-5 py-4 text-[14px] leading-relaxed text-[#e3e3e3]">
+                  Sender can&apos;t accept replies. Contact them directly.{" "}
+                  <button
+                    type="button"
+                    onClick={() => setShowSimPanel((v) => !v)}
+                    className="underline text-[#e3e3e3] hover:text-[#a8c7fa] cursor-pointer"
+                  >
+                    Learn more
+                  </button>
                 </div>
-              )}
-              <div className="flex items-end gap-2">
-                <textarea
-                  rows={1}
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendMessage();
-                    }
-                  }}
-                  placeholder="Text message"
-                  className="min-h-[44px] max-h-28 flex-1 resize-none rounded-3xl bg-[#1e1f23] px-4 py-2.5 text-base text-[#e3e3e3] placeholder:text-[#9aa0a6] focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={sending || !draft.trim()}
-                  aria-label="Send SMS"
-                  className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full bg-[#0b57d0] text-[#d3e3fd] transition hover:bg-[#1b6ef3] active:scale-95 disabled:cursor-not-allowed disabled:bg-[#28292e] disabled:text-[#5f6368] cursor-pointer"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
               </div>
-            </form>
+            ) : (
+              <form
+                onSubmit={handleSendMessage}
+                className="bg-[#121316] px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+              >
+                {draft.length > 0 && (
+                  <div className="mb-1 flex justify-end px-2 text-[10px] text-[#9aa0a6]">
+                    {segmentInfo.chars} · {segmentInfo.segments} SMS
+                  </div>
+                )}
+                <div className="flex items-end gap-2">
+                  <textarea
+                    rows={1}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendMessage();
+                      }
+                    }}
+                    placeholder="Text message"
+                    className="min-h-[44px] max-h-28 flex-1 resize-none rounded-3xl bg-[#1e1f23] px-4 py-2.5 text-base text-[#e3e3e3] placeholder:text-[#9aa0a6] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sending || !draft.trim()}
+                    aria-label="Send SMS"
+                    className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full bg-[#0b57d0] text-[#d3e3fd] transition hover:bg-[#1b6ef3] active:scale-95 disabled:cursor-not-allowed disabled:bg-[#28292e] disabled:text-[#5f6368] cursor-pointer"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                </div>
+              </form>
+            )}
           </main>
         )}
       </div>

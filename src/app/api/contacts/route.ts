@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
+import { ensureKenyanDemoInboxSeeded } from "@/lib/demo-seed";
 import { getProviderStatus, normalizePhone } from "@/lib/sms-provider";
 
 const AVATAR_COLORS = [
@@ -19,6 +20,10 @@ export async function GET(request: NextRequest) {
     const search = request.nextUrl.searchParams.get("q")?.trim() || "";
     const user = await getSessionUser();
     const ownerUserId = user ? user.id : null;
+
+    if (ownerUserId === null) {
+      await ensureKenyanDemoInboxSeeded();
+    }
 
     const contacts = await prisma.contact.findMany({
       where: {
