@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/sms-provider";
+import { generateMpesaReference } from "@/lib/reference-generator";
 
 /**
  * Receives inbound SMS messages either from the built-in local simulator (JSON)
@@ -76,11 +77,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const isMpesaContact =
+      contact.name.toUpperCase() === "MPESA" ||
+      contact.phone.toUpperCase() === "MPESA";
+
+    let finalBody = messageBody;
+    let generatedRefCode: string | null = null;
+
+    if (isMpesaContact && finalBody.includes("{{REF}}")) {
+      const { record } = await generateMpesaReference({
+        referenceType: "MPESA_WITHDRAWAL",
+        recipient: contact.phone,
+      });
+      generatedRefCode = record.referenceCode;
+      finalBody = finalBody.replace(/\{\{REF\}\}/g, record.referenceCode);
+      providerSid = record.referenceCode;
+    }
+
     const message = await prisma.message.create({
       data: {
         contactId: contact.id,
         direction: "INBOUND",
-        body: messageBody,
+        body: finalBody,
         status: "RECEIVED",
         provider,
         providerSid,

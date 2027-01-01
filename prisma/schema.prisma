@@ -32,3 +32,70 @@ model Message {
 
   @@index([contactId, createdAt])
 }
+
+model DailyPrefix {
+  id               String   @id @default(cuid())
+  calendarDate     String   @unique @map("calendar_date") // YYYY-MM-DD in Africa/Nairobi
+  prefix           String   // 3-char uppercase alphanumeric
+  status           String   @default("predicted") // "observed" | "predicted" | "confirmed"
+  seriesIdentifier String   @map("series_identifier")
+  isActive         Boolean  @default(true) @map("is_active")
+  notes            String?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("daily_prefixes")
+}
+
+model ReferenceRecord {
+  id            String   @id @default(cuid())
+  referenceCode String   @unique @map("reference_code") // 10-char uppercase alphanumeric
+  dailyPrefix   String   @map("daily_prefix")
+  calendarDate  String   @map("calendar_date")
+  referenceType String   @default("MPESA_WITHDRAWAL") @map("reference_type")
+  amount        Float?
+  recipient     String?
+  messageId     String?  @map("message_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([calendarDate, createdAt])
+  @@map("reference_records")
+}
+
+model PrefixSeriesRule {
+  id                    String   @id @default(cuid())
+  seriesIdentifier      String   @unique @map("series_identifier")
+  pos1Mode              String   @default("FIXED") @map("pos1_mode") // "FIXED" | "ALPHA_INC" | "NUM_INC"
+  pos1Step              Int      @default(0) @map("pos1_step")
+  pos1Min               String   @default("A") @map("pos1_min")
+  pos1Max               String   @default("Z") @map("pos1_max")
+  pos2Mode              String   @default("ALPHA_INC") @map("pos2_mode")
+  pos2Step              Int      @default(1) @map("pos2_step")
+  pos2Min               String   @default("A") @map("pos2_min")
+  pos2Max               String   @default("Z") @map("pos2_max")
+  pos3Mode              String   @default("NUM_INC") @map("pos3_mode")
+  pos3Step              Int      @default(1) @map("pos3_step")
+  pos3Min               String   @default("1") @map("pos3_min")
+  pos3Max               String   @default("9") @map("pos3_max")
+  nextSeries            String?  @map("next_series")
+  transitionStartPrefix String?  @map("transition_start_prefix")
+  isActive              Boolean  @default(true) @map("is_active")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("prefix_series_rules")
+}
+
+model PrefixTransitionHistory {
+  id               String   @id @default(cuid())
+  calendarDate     String   @map("calendar_date")
+  previousPrefix   String?  @map("previous_prefix")
+  newPrefix        String   @map("new_prefix")
+  action           String   // "OBSERVED_SEED" | "AUTO_PREDICTED" | "APPROVED" | "REJECTED" | "MANUAL_OVERRIDE" | "SERIES_TRANSITION"
+  seriesIdentifier String   @map("series_identifier")
+  reason           String?
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@index([calendarDate, createdAt])
+  @@map("prefix_transition_history")
+}

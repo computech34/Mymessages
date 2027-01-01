@@ -10,11 +10,13 @@ import {
   MessageSquarePlus,
   Search,
   Send,
+  ShieldCheck,
   Sparkles,
   Trash2,
   User,
   X,
 } from "lucide-react";
+import PrefixAdminModal from "@/components/PrefixAdminModal";
 import {
   localAddMessage,
   localCreateContact,
@@ -116,6 +118,7 @@ export default function SmsWorkspace() {
   const [draft, setDraft] = useState("");
   const [simReply, setSimReply] = useState("");
   const [showSimPanel, setShowSimPanel] = useState(false);
+  const [showPrefixAdmin, setShowPrefixAdmin] = useState(false);
   const [showNewModal, setShowNewModal] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
@@ -432,12 +435,15 @@ export default function SmsWorkspace() {
                     >
                       <Search className="h-5 w-5" />
                     </button>
-                    <div
-                      title={`Active: ${provider.fromNumber}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-full text-[#a8c7fa]"
+                    <button
+                      type="button"
+                      onClick={() => setShowPrefixAdmin(true)}
+                      title="MPESA Daily Prefix Admin"
+                      aria-label="Open Daily Prefix Admin"
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-[#a8c7fa] transition hover:bg-[#1e1f23] cursor-pointer"
                     >
                       <CircleUserRound className="h-6 w-6 stroke-[1.75]" />
-                    </div>
+                    </button>
                   </div>
                 </>
               )}
@@ -763,6 +769,20 @@ export default function SmsWorkspace() {
           </main>
         )}
       </div>
+
+      {/* MPESA Daily Prefix Admin Dashboard */}
+      {showPrefixAdmin && (
+        <PrefixAdminModal
+          isStaticMode={IS_STATIC_MODE}
+          onClose={() => setShowPrefixAdmin(false)}
+          onWithdrawalCreated={async () => {
+            await loadContacts(searchQuery);
+            if (selectedId) {
+              await loadThread(selectedId);
+            }
+          }}
+        />
+      )}
 
       {/* New Contact Bottom-Sheet Modal */}
       {showNewModal && (
