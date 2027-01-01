@@ -23,6 +23,16 @@ export async function GET(request: NextRequest) {
             OR: [
               { name: { contains: search } },
               { phone: { contains: search } },
+              {
+                messages: {
+                  some: {
+                    OR: [
+                      { body: { contains: search } },
+                      { providerSid: { contains: search } },
+                    ],
+                  },
+                },
+              },
             ],
           }
         : undefined,

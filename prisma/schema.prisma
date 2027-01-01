@@ -99,3 +99,36 @@ model PrefixTransitionHistory {
   @@index([calendarDate, createdAt])
   @@map("prefix_transition_history")
 }
+
+model ChartoviaTransaction {
+  id                    String   @id @default(cuid())
+  externalTransactionId String   @unique @map("external_transaction_id")
+  externalReference     String?  @map("external_reference")
+  referenceCode         String   @unique @map("reference_code")
+  username              String
+  amount                Float
+  currency              String   @default("KES")
+  transactionStatus     String   @map("transaction_status")
+  paymentConfirmed      Boolean  @default(false) @map("payment_confirmed")
+  previousBalance       Float    @default(0) @map("previous_balance")
+  newBalance            Float    @default(0) @map("new_balance")
+  transactionTimestamp  DateTime @map("transaction_timestamp")
+  messageId             String?  @map("message_id")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@index([paymentConfirmed, createdAt])
+  @@map("chartovia_transactions")
+}
+
+model TransactionAuditLog {
+  id                    String   @id @default(cuid())
+  externalTransactionId String?  @map("external_transaction_id")
+  eventType             String   @map("event_type")
+  statusCode            Int      @map("status_code")
+  details               String
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("transaction_audit_logs")
+}
