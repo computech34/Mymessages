@@ -102,6 +102,7 @@ model PrefixTransitionHistory {
 
 model ChartoviaTransaction {
   id                    String   @id @default(cuid())
+  eventId               String?  @unique @map("event_id")
   externalTransactionId String   @unique @map("external_transaction_id")
   externalReference     String?  @map("external_reference")
   referenceCode         String   @unique @map("reference_code")
@@ -109,6 +110,8 @@ model ChartoviaTransaction {
   amount                Float
   currency              String   @default("KES")
   transactionStatus     String   @map("transaction_status")
+  paymentStatus         String?  @map("payment_status")
+  paymentMethod         String?  @map("payment_method")
   paymentConfirmed      Boolean  @default(false) @map("payment_confirmed")
   previousBalance       Float    @default(0) @map("previous_balance")
   newBalance            Float    @default(0) @map("new_balance")

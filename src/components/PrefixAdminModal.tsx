@@ -22,6 +22,31 @@ import {
   type TransitionHistoryItem,
 } from "@/lib/local-store";
 
+interface ChartoviaLedgerItem {
+  id: string;
+  eventId: string | null;
+  externalTransactionId: string;
+  referenceCode: string;
+  username: string;
+  amount: number;
+  currency: string;
+  transactionStatus: string;
+  paymentStatus: string | null;
+  paymentMethod: string | null;
+  paymentConfirmed: boolean;
+  newBalance: number;
+  createdAt: string;
+}
+
+interface WebhookAuditItem {
+  id: string;
+  externalTransactionId: string | null;
+  eventType: string;
+  statusCode: number;
+  details: string;
+  createdAt: string;
+}
+
 interface PrefixAdminModalProps {
   isStaticMode: boolean;
   onClose: () => void;
@@ -33,9 +58,9 @@ export default function PrefixAdminModal({
   onClose,
   onWithdrawalCreated,
 }: PrefixAdminModalProps) {
-  const [tab, setTab] = useState<"prefixes" | "rules" | "history" | "test">(
-    "prefixes"
-  );
+  const [tab, setTab] = useState<
+    "prefixes" | "test" | "webhooks" | "rules" | "history"
+  >("prefixes");
   const [timezone, setTimezone] = useState("Africa/Nairobi");
   const [todayDate, setTodayDate] = useState("");
   const [todayPrefix, setTodayPrefix] = useState<DailyPrefixItem | null>(null);
@@ -43,6 +68,9 @@ export default function PrefixAdminModal({
   const [rules, setRules] = useState<SeriesRuleItem[]>([]);
   const [history, setHistory] = useState<TransitionHistoryItem[]>([]);
   const [references, setReferences] = useState<ReferenceRecordItem[]>([]);
+  const [chartoviaBalance, setChartoviaBalance] = useState<number>(0);
+  const [chartoviaTxs, setChartoviaTxs] = useState<ChartoviaLedgerItem[]>([]);
+  const [webhookLogs, setWebhookLogs] = useState<WebhookAuditItem[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("500");
@@ -61,6 +89,18 @@ export default function PrefixAdminModal({
       setRules(data.rules);
       setHistory(data.history);
       setReferences(data.recentReferences);
+
+      const whRes = await fetch("/api/chartovia/withdrawals?admin=1");
+      if (whRes.ok) {
+        const whData = (await whRes.json()) as {
+          currentBalance: number;
+          transactions: ChartoviaLedgerItem[];
+          auditLogs: WebhookAuditItem[];
+        };
+        setChartoviaBalance(whData.currentBalance ?? 0);
+        setChartoviaTxs(whData.transactions ?? []);
+        setWebhookLogs(whData.auditLogs ?? []);
+      }
       setLoading(false);
       return;
     }
@@ -84,6 +124,18 @@ export default function PrefixAdminModal({
       setRules(data.rules);
       setHistory(data.history);
       setReferences(data.recentReferences);
+
+      const whRes = await fetch("/api/chartovia/withdrawals?admin=1");
+      if (whRes.ok) {
+        const whData = (await whRes.json()) as {
+          currentBalance: number;
+          transactions: ChartoviaLedgerItem[];
+          auditLogs: WebhookAuditItem[];
+        };
+        setChartoviaBalance(whData.currentBalance ?? 0);
+        setChartoviaTxs(whData.transactions ?? []);
+        setWebhookLogs(whData.auditLogs ?? []);
+      }
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Failed to load");
     } finally {
@@ -248,8 +300,9 @@ export default function PrefixAdminModal({
         {/* Tabs */}
         <div className="flex border-b border-[#2a2c32] bg-[#18191d] px-2 pt-1.5 gap-1">
           {[
-            { id: "prefixes", label: "Daily Prefixes" },
-            { id: "test", label: "MPESA API" },
+            { id: "prefixes", label: "Prefixes" },
+            { id: "webhooks", label: "Webhooks" },
+            { id: "test", label: "MPESA" },
             { id: "rules", label: "Rules" },
             { id: "history", label: "History" },
           ].map((t) => (
@@ -257,7 +310,9 @@ export default function PrefixAdminModal({
               key={t.id}
               type="button"
               onClick={() =>
-                setTab(t.id as "prefixes" | "rules" | "history" | "test")
+                setTab(
+                  t.id as "prefixes" | "webhooks" | "rules" | "history" | "test"
+                )
               }
               className={`flex-1 rounded-t-lg px-2 py-2 text-xs font-medium transition cursor-pointer ${
                 tab === t.id
@@ -491,6 +546,62 @@ export default function PrefixAdminModal({
                   )}
                 </div>
               ))}
+            </div>
+          ) : tab === "webhooks" ? (
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-[#2a2c32] bg-[#121316] p-3.5 flex items-center justify-between">
+                <div>
+                  <span className="text-[11px] uppercase tracking-wider text-[#9aa0a6]">
+                    Chartovia Ledger Balance
+                  </span>
+                  <div className="text-lg font-bold text-emerald-300">
+                    Ksh{chartoviaBalance.toFixed(2)}
+                  </div>
+                </div>
+                <span className="rounded-full bg-[#2a2c32] px-2.5 py-1 text-[11px] text-[#a8c7fa]">
+                  {chartoviaTxs.length} txns
+                </span>
+              </div>
+
+              <div>
+                <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[#9aa0a6]">
+                  Webhook Processing Logs
+                </h4>
+                {webhookLogs.length === 0 ? (
+                  <p className="text-xs text-[#747775]">
+                    No webhook delivery logs recorded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {webhookLogs.map((log) => (
+                      <div
+                        key={log.id}
+                        className="rounded-xl bg-[#18191d] p-2.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-white">
+                            {log.eventType}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
+                              log.statusCode >= 200 && log.statusCode < 300
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : log.statusCode === 409
+                                ? "bg-amber-500/20 text-amber-300"
+                                : "bg-rose-500/20 text-rose-300"
+                            }`}
+                          >
+                            HTTP {log.statusCode}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-[#9aa0a6]">
+                          {log.details}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
             <div className="space-y-2">
