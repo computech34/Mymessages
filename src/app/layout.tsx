@@ -5,6 +5,11 @@ export const metadata: Metadata = {
   title: "PulseSMS — Two-Way SMS Inbox & Simulator",
   description:
     "Modern two-way SMS messaging workspace with built-in local simulator and Twilio-ready provider abstraction.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icon.svg",
+    apple: "/icon.svg",
+  },
 };
 
 export const viewport: Viewport = {
@@ -12,6 +17,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
+  themeColor: "#121316",
 };
 
 export default function RootLayout({

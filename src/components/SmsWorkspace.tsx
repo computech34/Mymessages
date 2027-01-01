@@ -228,6 +228,29 @@ export default function SmsWorkspace() {
   }, []);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const deepContactId = params.get("contactId");
+    if (deepContactId) {
+      setSelectedId(deepContactId);
+    }
+
+    if ("serviceWorker" in navigator && !IS_STATIC_MODE) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      const onSwMessage = (event: MessageEvent) => {
+        if (event.data?.type === "OPEN_CONVERSATION" && event.data.contactId) {
+          setSelectedId(event.data.contactId);
+          loadContacts(searchQuery);
+        }
+      };
+      navigator.serviceWorker.addEventListener("message", onSwMessage);
+      return () => {
+        navigator.serviceWorker.removeEventListener("message", onSwMessage);
+      };
+    }
+  }, [loadContacts, searchQuery]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
       loadContacts(searchQuery);
     }, 150);

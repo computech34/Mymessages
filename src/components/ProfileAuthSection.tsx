@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   UserCheck,
 } from "lucide-react";
+import NotificationSettingsCard from "@/components/NotificationSettingsCard";
 
 interface AuthUserProfile {
   id: string;
@@ -699,6 +700,9 @@ export default function ProfileAuthSection({
               </button>
             </div>
           </form>
+
+          {/* Notification Settings */}
+          <NotificationSettingsCard />
 
           {/* Change Password & Logout */}
           <div className="space-y-2">

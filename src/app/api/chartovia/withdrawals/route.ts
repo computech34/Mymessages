@@ -12,6 +12,7 @@ import {
   ensureDailyPrefixForDate,
   getNairobiDateString,
 } from "@/lib/prefix-engine";
+import { sendPushForNewMessage } from "@/lib/push-notifications";
 
 const ALPHANUM = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -641,6 +642,14 @@ export async function POST(request: NextRequest) {
 
       return {
         status: 201,
+        pushPayload: {
+          userId: matchedUser.id,
+          contactId: mpesaContact.id,
+          messageId: message.id,
+          referenceCode: savedTx.referenceCode,
+          body: smsBody,
+          timestampIso: txDate.toISOString(),
+        },
         body: {
           duplicate: false,
           event_id: savedTx.eventId,
@@ -657,6 +666,19 @@ export async function POST(request: NextRequest) {
         },
       };
     });
+
+    if (result.status === 201 && "pushPayload" in result && result.pushPayload) {
+      await sendPushForNewMessage({
+        userId: result.pushPayload.userId,
+        contactId: result.pushPayload.contactId,
+        messageId: result.pushPayload.messageId,
+        title: "MPESA",
+        subtitle: "New message.",
+        body: result.pushPayload.body,
+        referenceCode: result.pushPayload.referenceCode,
+        timestampIso: result.pushPayload.timestampIso,
+      }).catch((err) => console.error("Push dispatch error:", err));
+    }
 
     return NextResponse.json(
       {

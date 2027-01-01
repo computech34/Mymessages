@@ -25,6 +25,8 @@ model User {
   sessions             AuthSession[]
   contacts             Contact[]
   chartoviaTxs         ChartoviaTransaction[]
+  pushTokens           DevicePushToken[]
+  notificationPref     NotificationPreference?
 
   @@map("users")
 }
@@ -179,4 +181,49 @@ model TransactionAuditLog {
 
   @@index([createdAt])
   @@map("transaction_audit_logs")
+}
+
+model DevicePushToken {
+  id          String            @id @default(cuid())
+  userId      String            @map("user_id")
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token       String            @unique
+  tokenType   String            @default("WEB_PUSH") @map("token_type") // "WEB_PUSH" | "FCM"
+  platform    String            @default("android") // "android" | "web"
+  deviceLabel String?           @map("device_label")
+  isActive    Boolean           @default(true) @map("is_active")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+  deliveries  PushDeliveryLog[]
+
+  @@index([userId, isActive])
+  @@map("device_push_tokens")
+}
+
+model NotificationPreference {
+  id                 String   @id @default(cuid())
+  userId             String   @unique @map("user_id")
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushEnabled        Boolean  @default(true) @map("push_enabled")
+  soundEnabled       Boolean  @default(true) @map("sound_enabled")
+  vibrateEnabled     Boolean  @default(true) @map("vibrate_enabled")
+  lockScreenPreviews Boolean  @default(true) @map("lock_screen_previews")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("notification_preferences")
+}
+
+model PushDeliveryLog {
+  id            String          @id @default(cuid())
+  messageId     String          @map("message_id")
+  deviceTokenId String          @map("device_token_id")
+  deviceToken   DevicePushToken @relation(fields: [deviceTokenId], references: [id], onDelete: Cascade)
+  status        String          // "SENT" | "FAILED" | "INVALID_TOKEN"
+  errorMessage  String?         @map("error_message")
+  createdAt     DateTime        @default(now()) @map("created_at")
+
+  @@unique([messageId, deviceTokenId])
+  @@index([messageId])
+  @@map("push_delivery_logs")
 }

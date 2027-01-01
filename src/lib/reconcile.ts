@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { formatChartoviaWithdrawalMessage } from "@/lib/chartovia";
+import { sendPushForNewMessage } from "@/lib/push-notifications";
 
 /**
  * Reconciles any previously unmatched confirmed Chartovia withdrawal transactions
@@ -9,7 +10,7 @@ export async function reconcileUnmatchedChartoviaTransactions(
   userId: string,
   normalizedEmail: string
 ) {
-  return prisma.$transaction(async (tx) => {
+  const txResult = await prisma.$transaction(async (tx) => {
     const pendingMatches = await tx.chartoviaTransaction.findMany({
       where: {
         email: normalizedEmail,
@@ -20,7 +21,7 @@ export async function reconcileUnmatchedChartoviaTransactions(
     });
 
     if (pendingMatches.length === 0) {
-      return { reconciledCount: 0 };
+      return { reconciledCount: 0, queuedPushes: [] };
     }
 
     const latestForUser = await tx.chartoviaTransaction.findFirst({
@@ -42,6 +43,14 @@ export async function reconcileUnmatchedChartoviaTransactions(
     });
 
     let linkedChartoviaUserId: string | null = null;
+    const queuedPushes: Array<{
+      userId: string;
+      contactId: string;
+      messageId: string;
+      body: string;
+      referenceCode: string;
+      timestampIso: string;
+    }> = [];
 
     for (const item of pendingMatches) {
       const prevBal = runningBalance;
@@ -92,6 +101,15 @@ export async function reconcileUnmatchedChartoviaTransactions(
           )} -> ${nextBal.toFixed(2)}.`,
         },
       });
+
+      queuedPushes.push({
+        userId,
+        contactId: mpesaContact.id,
+        messageId: msg.id,
+        body: smsBody,
+        referenceCode: item.referenceCode,
+        timestampIso: item.transactionTimestamp.toISOString(),
+      });
     }
 
     await tx.user.update({
@@ -102,6 +120,21 @@ export async function reconcileUnmatchedChartoviaTransactions(
       },
     });
 
-    return { reconciledCount: pendingMatches.length };
+    return { reconciledCount: pendingMatches.length, queuedPushes };
   });
+
+  for (const p of txResult.queuedPushes) {
+    await sendPushForNewMessage({
+      userId: p.userId,
+      contactId: p.contactId,
+      messageId: p.messageId,
+      title: "MPESA",
+      subtitle: "New message.",
+      body: p.body,
+      referenceCode: p.referenceCode,
+      timestampIso: p.timestampIso,
+    }).catch((err) => console.error("Reconcile push error:", err));
+  }
+
+  return { reconciledCount: txResult.reconciledCount };
 }
