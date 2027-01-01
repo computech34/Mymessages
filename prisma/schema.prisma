@@ -1,0 +1,34 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Contact {
+  id          String    @id @default(cuid())
+  name        String
+  phone       String    @unique
+  avatarColor String    @default("#6366f1")
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  messages    Message[]
+}
+
+model Message {
+  id           String   @id @default(cuid())
+  contactId    String
+  contact      Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  direction    String   // "OUTBOUND" | "INBOUND"
+  body         String
+  status       String   @default("SENT") // "QUEUED" | "SENT" | "DELIVERED" | "FAILED" | "RECEIVED"
+  provider     String   @default("simulator")
+  providerSid  String?
+  errorMessage String?
+  createdAt    DateTime @default(now())
+
+  @@index([contactId, createdAt])
+}
