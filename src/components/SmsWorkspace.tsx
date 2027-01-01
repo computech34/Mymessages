@@ -394,7 +394,7 @@ export default function SmsWorkspace() {
         {!selectedContact && (
           <div className="relative flex flex-1 flex-col overflow-hidden bg-[#121316]">
             {/* Top App Bar */}
-            <header className="flex items-center justify-between px-4 pt-[max(0.375rem,env(safe-area-inset-top))] pb-2">
+            <header className="flex items-center justify-between px-4 pt-1 pb-1.5">
               {searchOpen ? (
                 <div className="flex flex-1 items-center gap-2 rounded-full bg-[#1e1f23] px-3.5 py-2">
                   <Search className="h-4 w-4 shrink-0 text-[#9aa0a6]" />
@@ -428,15 +428,15 @@ export default function SmsWorkspace() {
                       type="button"
                       onClick={() => setSearchOpen(true)}
                       aria-label="Search"
-                      className="rounded-full p-2.5 text-[#e3e3e3] transition hover:bg-[#1e1f23] cursor-pointer"
+                      className="rounded-full p-2 text-[#e3e3e3] transition hover:bg-[#1e1f23] cursor-pointer"
                     >
                       <Search className="h-5 w-5" />
                     </button>
                     <div
                       title={`Active: ${provider.fromNumber}`}
-                      className="flex h-9 w-9 items-center justify-center rounded-full text-[#a8c7fa]"
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-[#a8c7fa]"
                     >
-                      <CircleUserRound className="h-7 w-7 stroke-[1.75]" />
+                      <CircleUserRound className="h-6 w-6 stroke-[1.75]" />
                     </div>
                   </div>
                 </>
