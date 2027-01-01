@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   Check,
   CheckCheck,
   AlertCircle,
@@ -132,7 +133,7 @@ export default function SmsWorkspace() {
       });
       setSelectedId((prev) => {
         if (prev && list.some((c) => c.id === prev)) return prev;
-        return list[0]?.id ?? null;
+        return null;
       });
       setLoadingContacts(false);
       return;
@@ -376,9 +377,11 @@ export default function SmsWorkspace() {
   const segmentInfo = calculateSmsSegments(draft);
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-slate-100">
-      {/* Left Sidebar: Contacts & Conversations */}
-      <aside className="flex w-full max-w-sm flex-col border-r border-slate-200 bg-white">
+    <div className="flex min-h-screen w-full items-center justify-center bg-slate-200/80 sm:p-4">
+      <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-white sm:h-[820px] sm:max-h-[92vh] sm:max-w-[420px] sm:rounded-[2.25rem] sm:border-[6px] sm:border-slate-900 sm:shadow-2xl">
+        {/* Phone Inbox List View */}
+        {!selectedContact && (
+          <aside className="flex flex-1 flex-col overflow-hidden bg-white">
         {/* Brand & Provider Status */}
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -510,9 +513,11 @@ export default function SmsWorkspace() {
           </span>
         </div>
       </aside>
+        )}
 
-      {/* Main Conversation Pane */}
-      <main className="flex flex-1 flex-col bg-slate-50">
+        {/* Phone Chat View */}
+        {selectedContact && (
+          <main className="flex flex-1 flex-col overflow-hidden bg-slate-50">
         {errorBanner && (
           <div className="flex items-center justify-between bg-rose-50 px-4 py-2 text-xs text-rose-700 border-b border-rose-200">
             <div className="flex items-center gap-2">
@@ -532,37 +537,47 @@ export default function SmsWorkspace() {
         {selectedContact ? (
           <>
             {/* Conversation Header */}
-            <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3.5">
-              <div className="flex items-center gap-3">
+            <header className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(null);
+                    setShowSimPanel(false);
+                  }}
+                  aria-label="Back to messages"
+                  className="rounded-lg p-1.5 text-slate-600 transition hover:bg-slate-100 cursor-pointer"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
                 <div
-                  className="flex h-10 w-10 items-center justify-center rounded-full text-xs font-semibold text-white"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
                   style={{ backgroundColor: selectedContact.avatarColor }}
                 >
                   {getInitials(selectedContact.name)}
                 </div>
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-semibold text-slate-900">
                     {selectedContact.name}
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="truncate text-[11px] text-slate-500">
                     {selectedContact.phone}
-                    {selectedContact.notes ? ` · ${selectedContact.notes}` : ""}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setShowSimPanel((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition cursor-pointer ${
                     showSimPanel
                       ? "border-amber-300 bg-amber-50 text-amber-800"
                       : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  Simulate Reply
+                  Sim
                 </button>
                 <button
                   type="button"
@@ -758,6 +773,8 @@ export default function SmsWorkspace() {
           </div>
         )}
       </main>
+        )}
+      </div>
 
       {/* New Contact / Conversation Modal */}
       {showNewModal && (
