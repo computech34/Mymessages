@@ -21,8 +21,8 @@ export async function GET(request: NextRequest) {
     const user = await getSessionUser();
     const ownerUserId = user ? user.id : null;
 
-    if (ownerUserId === null) {
-      await ensureKenyanDemoInboxSeeded();
+    if (!search) {
+      await ensureKenyanDemoInboxSeeded(ownerUserId);
     }
 
     const contacts = await prisma.contact.findMany({

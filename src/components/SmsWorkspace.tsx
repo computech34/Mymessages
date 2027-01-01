@@ -519,7 +519,9 @@ export default function SmsWorkspace() {
               ) : (
                 <ul>
                   {contacts.map((contact) => {
-                    const isUnread = contact.lastMessage?.direction === "INBOUND";
+                    const isUnread =
+                      contact.lastMessage?.status === "UNREAD" ||
+                      contact.lastMessage?.provider === "chartovia";
                     return (
                       <li key={contact.id}>
                         <button
